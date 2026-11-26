@@ -2,9 +2,12 @@
 
 A Chrome extension (MV3) with a few tools for YouTube. No API key: it uses the Google account already signed in to your browser.
 
-![Comments flying over the video in three lanes](docs/images/danmaku.png)
-
-![The player shrinks to a corner window when you scroll down](docs/images/miniplayer-scroll.png)
+<table>
+  <tr>
+    <td><img src="docs/images/danmaku.png" alt="Comments flying over the video in three lanes" width="380"></td>
+    <td><img src="docs/images/miniplayer-scroll.png" alt="The player shrinks to a corner window when you scroll down" width="380"></td>
+  </tr>
+</table>
 
 ## Features
 

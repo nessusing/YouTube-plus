@@ -6,6 +6,7 @@
 import { call } from '@/features/queue/innertube';
 import { isToMain, TAG, type MainApi, type ToIso, type VideoInfo } from './bridge';
 import { parsePage, parseWatch } from './comments';
+import { parseComposer, parseCreated } from './post';
 
 declare const ytcfg: { get(key: string): unknown };
 
@@ -31,6 +32,16 @@ const api: MainApi = {
   },
   async page(token, videoId, level = 0) {
     return parsePage(await next({ continuation: token }), videoId, level);
+  },
+  async composer(videoId) {
+    const { token } = parseWatch(await next({ videoId }));
+    if (!token) return { blocked: 'comments-off' };
+    return parseComposer(await next({ continuation: token }));
+  },
+  async post(params, text) {
+    // Signed (no `anonymous`): fails with 401 when signed out. Same body as the page's own (measured 2026-11-28),
+    // with the page's own context (not hl=en): YouTube's failure message is shown to the user.
+    return parseCreated(await call('comment/create_comment', { createCommentParams: params, commentText: text }));
   },
 };
 

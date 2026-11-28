@@ -3,6 +3,7 @@
 // and parses them there, so only the small parsed result crosses over.
 
 import type { CommentPage, WatchInfo } from './comments';
+import type { Composer } from './post';
 
 export const TAG = 'ytpp-danmaku';
 
@@ -23,6 +24,10 @@ export interface MainApi {
   watch(videoId: string): Promise<WatchInfo>;
   /** One comments page; level 1 = a page of one comment's replies. */
   page(token: string, videoId: string, level?: number): Promise<CommentPage>;
+  /** F-21: whether we can comment on this video, and the params to do it (fetched fresh: a cached video has none). */
+  composer(videoId: string): Promise<Composer>;
+  /** F-21-AC1: post `text` as a public comment with our account; rejects with YouTube's message on failure (F-21-AC9). */
+  post(params: string, text: string): Promise<{ id?: string }>;
 }
 
 export type ToMain = { tag: typeof TAG; dir: 'toMain'; id: number; method: keyof MainApi; args: unknown[] };

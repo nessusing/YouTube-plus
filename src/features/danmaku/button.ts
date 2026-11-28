@@ -127,7 +127,9 @@ export function danmakuButton(onClick: () => void): DanmakuButton {
     queued = false;
     if (!active) return;
     const cc = document.querySelector('#movie_player .ytp-subtitles-button');
-    if (!cc || btn?.nextElementSibling === cc) return;
+    // The danmaku input (F-21) sits between them; moving the button would take its focus.
+    const next = btn?.nextElementSibling;
+    if (!cc || next === cc || (next?.classList.contains('ytpp-dm-say') && next.nextElementSibling === cc)) return;
     btn ??= make();
     cc.before(btn);
     render();

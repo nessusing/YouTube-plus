@@ -1,0 +1,232 @@
+// The danmaku input (F-21) on real YouTube. Nothing is posted: the
+// create-comment request is answered here (the repo is public and the test
+// account leaves traces). Real posting is a manual test on the test account's
+// own channel.
+import type { BrowserContext, Page, Route } from '@playwright/test';
+import { expect, test } from '../support/fixtures';
+import { VIDEOS } from '../support/env';
+import { lastToast, player, storageGet, storageRemove, storageSet, waitForVideo } from '../support/yt';
+
+const BTN = '#movie_player .ytpp-dm-btn';
+const SAY = '#movie_player .ytpp-dm-say';
+const INPUT = `${SAY} input`;
+const STAMP = `${SAY} .stamp`;
+const LEFT = `${SAY} .left`;
+const SEND = `${SAY} .send`;
+const CREATE = '**/youtubei/v1/comment/create_comment**';
+const NEXT = '**/youtubei/v1/next**';
+const CACHE = (id: string) => `danmaku/cache/${id}`;
+const VID = VIDEOS.a;
+
+async function setDanmaku(ctx: BrowserContext, feature: boolean, active = true): Promise<void> {
+  const s = ((await storageGet(ctx, 'sync', 'settings')) ?? {}) as { features?: Record<string, boolean>; danmaku?: Record<string, unknown> };
+  await storageSet(ctx, 'sync', { settings: { ...s, features: { ...s.features, danmaku: feature }, danmaku: { ...s.danmaku, active, placement: 'local', style: 'card' } } });
+}
+
+/** A complete cache entry with no comments: the session fetches nothing. */
+async function seedEmpty(ctx: BrowserContext): Promise<void> {
+  const now = Date.now();
+  await storageSet(ctx, 'local', { [CACHE(VID)]: { t: now, used: now, total: 0, heatmap: [], comments: [], complete: true, placements: {} } });
+}
+
+async function watch(page: Page, open: (p: string) => Promise<Page>): Promise<void> {
+  await open(`/watch?v=${VID}`);
+  await waitForVideo(page, VID);
+  await expect(page.locator(BTN)).toHaveCount(1, { timeout: 20_000 });
+}
+
+async function pauseAt(page: Page, t: number): Promise<void> {
+  await page.evaluate((t) => {
+    const p = document.querySelector('#movie_player') as HTMLElement & { seekTo(s: number, a: boolean): void; pauseVideo(): void };
+    p.pauseVideo();
+    p.seekTo(t, true);
+  }, t);
+  await expect.poll(async () => Math.abs((await player(page)).time - t) < 0.3).toBe(true);
+}
+
+const seek = (page: Page, t: number) => page.evaluate((t) => (document.querySelector('#movie_player') as HTMLElement & { seekTo(s: number, a: boolean): void }).seekTo(t, true), t);
+
+async function showBar(page: Page): Promise<void> {
+  await page.locator('#movie_player').hover();
+  await page.mouse.move(400, 300);
+  await page.mouse.move(420, 320);
+  await expect.poll(() => page.evaluate(() => !document.querySelector('#movie_player')!.classList.contains('ytp-autohide'))).toBe(true);
+}
+
+/** Answer create_comment here; returns what was sent. */
+async function fakeCreate(page: Page, ok = true): Promise<string[]> {
+  const sent: string[] = [];
+  await page.route(CREATE, async (route) => {
+    sent.push(String((route.request().postDataJSON() as { commentText?: string }).commentText));
+    await route.fulfill({ json: ok
+      ? { actionResult: { status: 'STATUS_SUCCEEDED' } }
+      : { actionResult: { status: 'STATUS_FAILED', feedback: [{ message: { simpleText: 'Comment failed to post.' } }] } } });
+  });
+  return sent;
+}
+
+/** Let the real `next` through, changed by `edit` (the comments header or the comments section). */
+async function editNext(page: Page, edit: (j: Record<string, unknown>) => void): Promise<void> {
+  await page.route(NEXT, async (route: Route) => {
+    const res = await route.fetch();
+    const j = (await res.json()) as Record<string, unknown>;
+    edit(j);
+    await route.fulfill({ response: res, json: j });
+  });
+}
+
+test.describe('danmaku input', () => {
+  test.beforeEach(async ({ ctx }) => {
+    await seedEmpty(ctx);
+    await setDanmaku(ctx, true);
+  });
+  test.afterEach(async ({ ctx, page }) => {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await setDanmaku(ctx, false);
+    await storageRemove(ctx, 'local', CACHE(VID));
+  });
+
+  test('F-21-AC5 right after the danmaku button, only while danmaku is on; also in theater and fullscreen', async ({ page, open, ctx }) => {
+    await watch(page, open);
+    await expect(page.locator(SAY)).toBeVisible();
+    expect(await page.evaluate(() => document.querySelector('#movie_player .ytpp-dm-btn')!.nextElementSibling?.className)).toBe('ytpp-dm-say');
+
+    await setDanmaku(ctx, true, false);
+    await expect(page.locator(SAY)).toHaveCount(0);
+    await setDanmaku(ctx, true, true);
+    await expect(page.locator(SAY)).toBeVisible();
+
+    await showBar(page);
+    await page.locator('#movie_player .ytp-size-button').click();
+    await expect.poll(() => page.locator('ytd-watch-flexy').evaluate((f) => f.hasAttribute('theater'))).toBe(true);
+    await expect(page.locator(SAY)).toBeVisible();
+    await page.locator('#movie_player .ytp-size-button').click();
+
+    await showBar(page);
+    await page.locator('#movie_player .ytp-fullscreen-button').click();
+    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+    await showBar(page);
+    await expect(page.locator(SAY)).toBeVisible();
+    await page.evaluate(() => document.exitFullscreen());
+  });
+
+  test('F-21-AC5 not in the small window (F-08), nor when the player is too narrow', async ({ page, open }) => {
+    await watch(page, open);
+    await expect(page.locator(SAY)).toBeVisible();
+    await expect.poll(async () => {
+      await page.evaluate(() => window.scrollTo({ top: 1500, behavior: 'instant' }));
+      return page.evaluate(() => document.documentElement.hasAttribute('data-ytpp-float'));
+    }).toBe(true);
+    await expect(page.locator(SAY)).toBeHidden();
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await expect.poll(() => page.evaluate(() => document.documentElement.hasAttribute('data-ytpp-float'))).toBe(false);
+    await expect(page.locator(SAY)).toBeVisible();
+
+    const before = page.viewportSize();
+    await page.setViewportSize({ width: 520, height: 800 });
+    await expect(page.locator(SAY)).toBeHidden();
+    await page.setViewportSize(before ?? { width: 1400, height: 1000 });
+    await expect(page.locator(SAY)).toBeVisible();
+  });
+
+  test('F-21-AC6 keys stay in the input, the bar stays while it has focus, Enter sends', async ({ page, open }) => {
+    const sent = await fakeCreate(page);
+    await watch(page, open);
+    await pauseAt(page, 10);
+    await showBar(page);
+    await page.locator(INPUT).click();
+    const muted = await page.evaluate(() => document.querySelector('video')!.muted);
+    await page.keyboard.type('kfm 5j0');
+    await page.waitForTimeout(500);
+    const st = await page.evaluate(() => ({ paused: document.querySelector('video')!.paused, fs: !!document.fullscreenElement, muted: document.querySelector('video')!.muted, t: document.querySelector('video')!.currentTime }));
+    expect(st).toMatchObject({ paused: true, fs: false, muted });
+    expect(Math.abs(st.t - 10)).toBeLessThan(0.5);
+    await expect(page.locator(INPUT)).toHaveValue('kfm 5j0');
+
+    // The mouse leaves; the player would hide the bar after ~3 s.
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(5000);
+    expect(await page.evaluate(() => document.querySelector('#movie_player')!.classList.contains('ytp-autohide'))).toBe(false);
+
+    await page.keyboard.press('Enter');
+    await expect.poll(() => sent).toEqual(['0:10 kfm 5j0']);
+    await expect(page.locator(INPUT)).toHaveValue('');
+  });
+
+  test('F-21-AC2 the moment is taken at the first key, shown, refreshed on click, forgotten when emptied', async ({ page, open }) => {
+    const sent = await fakeCreate(page);
+    await watch(page, open);
+    await pauseAt(page, 10);
+    await showBar(page);
+    await expect(page.locator(STAMP)).toHaveText('');
+    await page.locator(INPUT).click();
+    await page.keyboard.type('这里');
+    await expect(page.locator(STAMP)).toHaveText('0:10');
+    await seek(page, 25);
+    await page.keyboard.type('太绝了');
+    await expect(page.locator(STAMP)).toHaveText('0:10');
+    await page.locator(STAMP).click();
+    await expect(page.locator(STAMP)).toHaveText('0:25');
+    await page.locator(INPUT).fill('');
+    await page.locator(INPUT).dispatchEvent('input');
+    await expect(page.locator(STAMP)).toHaveText('');
+    await seek(page, 40);
+    await page.locator(INPUT).pressSequentially('好');
+    await expect(page.locator(STAMP)).toHaveText('0:40');
+    await page.locator(SEND).click();
+    await expect.poll(() => sent).toEqual(['0:40 好']);
+  });
+
+  test('F-21-AC7 at most 50 characters, an emoji counts as one, the count shown beside', async ({ page, open }) => {
+    await watch(page, open);
+    await showBar(page);
+    await expect(page.locator(LEFT)).toHaveText('50');
+    await page.locator(INPUT).click();
+    await page.keyboard.insertText('好👍🏽');
+    await expect(page.locator(LEFT)).toHaveText('48');
+    await page.keyboard.insertText('字'.repeat(60));
+    await expect(page.locator(LEFT)).toHaveText('0');
+    expect(await page.locator(INPUT).inputValue()).toBe('好👍🏽' + '字'.repeat(48));
+  });
+
+  test('F-21-AC8 dimmed with the reason when signed out (no create button) or comments are off', async ({ page, open }) => {
+    await editNext(page, (j) => {
+      const s = JSON.stringify(j);
+      if (!s.includes('commentSimpleboxRenderer')) return;
+      const strip = (o: unknown): void => {
+        if (!o || typeof o !== 'object') return;
+        const r = o as Record<string, unknown>;
+        if (r.commentSimpleboxRenderer) delete (r.commentSimpleboxRenderer as Record<string, unknown>).submitButton;
+        Object.values(r).forEach(strip);
+      };
+      strip(j);
+    });
+    await watch(page, open);
+    await expect(page.locator(INPUT)).toBeDisabled();
+    await expect(page.locator(INPUT)).toHaveAttribute('placeholder', 'Sign in to send danmaku');
+    await expect(page.locator(SAY)).toHaveAttribute('data-blocked', '');
+
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await editNext(page, (j) => {
+      const list = (j as { contents?: { twoColumnWatchNextResults?: { results?: { results?: { contents?: { itemSectionRenderer?: { sectionIdentifier?: string } }[] } } } } }).contents?.twoColumnWatchNextResults?.results?.results;
+      if (list?.contents) list.contents = list.contents.filter((c) => c.itemSectionRenderer?.sectionIdentifier !== 'comment-item-section');
+    });
+    await page.reload();
+    await waitForVideo(page, VID);
+    await expect(page.locator(INPUT)).toHaveAttribute('placeholder', 'Comments are turned off; no danmaku here');
+    await expect(page.locator(INPUT)).toBeDisabled();
+  });
+
+  test('F-21-AC9 a failed post keeps the text and says so; nothing is retried', async ({ page, open }) => {
+    const sent = await fakeCreate(page, false);
+    await watch(page, open);
+    await showBar(page);
+    await page.locator(INPUT).click();
+    await page.keyboard.type('hello');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => lastToast(page)).toContain('Comment failed to post.');
+    await expect(page.locator(INPUT)).toHaveValue('hello');
+    await page.waitForTimeout(2000);
+    expect(sent).toHaveLength(1);
+  });
+});

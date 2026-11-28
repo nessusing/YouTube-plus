@@ -11,6 +11,7 @@ import { parseComposer, parseCreated } from './post';
 declare const ytcfg: { get(key: string): unknown };
 
 interface Player extends HTMLElement {
+  wakeUpControls?: () => void;
   getPlayerResponse?: () => { videoDetails?: { videoId?: string; title?: string; lengthSeconds?: string; isLiveContent?: boolean; isLive?: boolean } } | undefined;
 }
 
@@ -42,6 +43,9 @@ const api: MainApi = {
     // Signed (no `anonymous`): fails with 401 when signed out. Same body as the page's own (measured 2026-11-28),
     // with the page's own context (not hl=en): YouTube's failure message is shown to the user.
     return parseCreated(await call('comment/create_comment', { createCommentParams: params, commentText: text }));
+  },
+  wake() {
+    document.querySelector<Player>('#movie_player')?.wakeUpControls?.();
   },
 };
 

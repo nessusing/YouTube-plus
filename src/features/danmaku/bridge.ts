@@ -28,6 +28,8 @@ export interface MainApi {
   composer(videoId: string): Promise<Composer>;
   /** F-21-AC1: post `text` as a public comment with our account; rejects with YouTube's message on failure (F-21-AC9). */
   post(params: string, text: string): Promise<{ id?: string }>;
+  /** F-21-AC6: keep the control bar from hiding for a while. */
+  wake(): void;
 }
 
 export type ToMain = { tag: typeof TAG; dir: 'toMain'; id: number; method: keyof MainApi; args: unknown[] };

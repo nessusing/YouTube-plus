@@ -150,7 +150,11 @@ test.describe('comment danmaku', () => {
     await seed(ctx, VIDEOS.a, [{ id: 's', text: LONG, stamped: true }]);
     await setDanmaku(ctx, true);
     await openWatch(page, open, VIDEOS.a);
-    expect(await page.evaluate((sel) => document.querySelector(sel)!.nextElementSibling?.classList.contains('ytp-subtitles-button'), BTN)).toBe(true);
+    // Left of captions, with the danmaku input (F-21-AC5) between them while danmaku is on.
+    expect(await page.evaluate((sel) => {
+      const next = document.querySelector(sel)!.nextElementSibling;
+      return [next?.className, next?.nextElementSibling?.classList.contains('ytp-subtitles-button')];
+    }, BTN)).toEqual(['ytpp-dm-say', true]);
     await expect(page.locator(BTN)).toHaveAttribute('aria-pressed', 'true');
     await pauseAt(page, 22);
     await expectCard(page, 'everyone waits for');

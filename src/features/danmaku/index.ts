@@ -4,6 +4,7 @@
 
 import { initLang, t, type MsgKey } from '@/core/i18n';
 import { createLogger } from '@/core/log';
+import { notify } from '@/core/notify';
 import { servePageChecks } from '@/core/page-checks';
 import { featureOn, getSettings, onSettingsChanged, saveSettings, type Settings } from '@/core/settings';
 import type { AskResult } from '@/features/tldr/service';
@@ -13,7 +14,9 @@ import { DanmakuCache } from './cache';
 import { CHECK_VIDEO_ID, DANMAKU_PAGE_CHECKS } from './consts';
 import { CommentFeed } from './feed';
 import { overlay as makeOverlay } from './overlay';
+import { composeText, type Composer } from './post';
 import { connectMain } from './rpc';
+import { danmakuSay } from './say';
 import { Session } from './session';
 
 const sec = (ms?: number) => (ms === undefined ? '–' : (ms / 1000).toFixed(1));
@@ -65,6 +68,8 @@ export async function startDanmaku(): Promise<void> {
   let enabled = false;
   /** Bumped on every navigation, so a slow lookup for the last video gives up. */
   let gen = 0;
+  /** F-21: can the current video take our danmaku (fetched once per video, as the input appears). */
+  let composer: Promise<Composer> | undefined;
 
   const render = () => {
     const look: ButtonLook = {
@@ -74,12 +79,31 @@ export async function startDanmaku(): Promise<void> {
       tip: tipOf(settings, session, feed, unsupported),
     };
     button.set(look);
+    say.setShown(enabled && settings.danmaku.active && location.pathname === '/watch');
   };
   const button = danmakuButton(() => {
     void getSettings().then((s) => {
       s.danmaku.active = !s.danmaku.active;
       return saveSettings(s);
     }).catch((e) => log.error('saving the button state failed', e));
+  });
+  const blockedText = (c: Composer): string | undefined => ('blocked' in c ? t(c.blocked === 'signed-out' ? 'dm.say.signedOut' : 'dm.say.commentsOff') : undefined);
+  const say = danmakuSay({
+    now: () => document.querySelector<HTMLVideoElement>('#movie_player video')?.currentTime ?? 0,
+    wake: () => void rpc.wake().catch(() => {}),
+    async send(sec, body) {
+      try {
+        const c = await (composer ?? Promise.reject(new Error('no video')));
+        if ('blocked' in c) throw new Error(blockedText(c));
+        await rpc.post(c.params, composeText(sec, body));
+      } catch (e) {
+        // F-21-AC9: say so; the text stays in the input, nothing is retried.
+        const msg = e instanceof Error ? e.message : String(e);
+        log.warn(`posting a danmaku failed: ${msg}`);
+        notify(t('dm.say.failed', { e: msg }), { error: true });
+        throw e;
+      }
+    },
   });
   await initLang(render);
 
@@ -102,6 +126,9 @@ export async function startDanmaku(): Promise<void> {
     unsupported = undefined;
     layer.setSlots('', []);
     layer.setFeed(undefined);
+    composer = undefined;
+    say.reset();
+    say.setBlocked(undefined);
   };
 
   /** The player's video once it is the one in the URL (the page may still be switching). */
@@ -130,9 +157,15 @@ export async function startDanmaku(): Promise<void> {
     }
     if (info.live) {
       unsupported = 'dm.tip.live';
+      say.setBlocked(t('dm.tip.live'));
       render();
       return;
     }
+    const c = rpc.composer(v);
+    composer = c;
+    c.then((r) => {
+      if (composer === c) say.setBlocked(blockedText(r));
+    }, (e) => log.warn(`${v}: could not tell whether we can comment: ${e instanceof Error ? e.message : e}`));
     if (settings.danmaku.style === 'panel') {
       const f: CommentFeed = new CommentFeed(v, rpc, () => {
         if (f !== feed) return;
@@ -157,6 +190,7 @@ export async function startDanmaku(): Promise<void> {
     if (want && !enabled) {
       enabled = true;
       button.enable();
+      say.enable();
       layer.enable();
       document.addEventListener('yt-navigate-finish', onNavigate);
     } else if (!want && enabled) {
@@ -165,6 +199,7 @@ export async function startDanmaku(): Promise<void> {
       stopSession();
       document.removeEventListener('yt-navigate-finish', onNavigate);
       button.disable();
+      say.disable();
       layer.disable();
       return;
     }

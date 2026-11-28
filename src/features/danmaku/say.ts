@@ -15,7 +15,9 @@ const CSS = `
 #movie_player .ytpp-dm-say:focus-within { background: rgba(255,255,255,.2); }
 #movie_player .ytpp-dm-say[hidden], html[data-ytpp-float] #movie_player .ytpp-dm-say, ytd-app[miniplayer-is-active] #movie_player .ytpp-dm-say { display: none; }
 #movie_player .ytpp-dm-say input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; padding: 0; background: transparent; color: inherit; font: inherit; }
-#movie_player .ytpp-dm-say input::placeholder { color: rgba(255,255,255,.6); }
+#movie_player .ytpp-dm-say input::placeholder { color: #fff; opacity: 1; }
+/* No moment shown yet: room of about two spaces before the text. */
+#movie_player .ytpp-dm-say .stamp:empty + input { padding-left: 0.6em; }
 #movie_player .ytpp-dm-say .stamp { flex: none; border: 0; padding: 3px 6px; border-radius: 10px; background: rgba(255,255,255,.16); color: inherit; font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
 #movie_player .ytpp-dm-say .stamp:hover { background: rgba(255,255,255,.28); }
 #movie_player .ytpp-dm-say .stamp:empty { display: none; }

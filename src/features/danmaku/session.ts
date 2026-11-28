@@ -9,7 +9,7 @@ import type { Settings } from '@/core/settings';
 import type { AskResult } from '@/features/tldr/service';
 import { buildPlacementPrompt, parsePlacement, type Placement } from './ai';
 import type { VideoInfo } from './bridge';
-import { type CacheEntry, type DanmakuCache, isFresh } from './cache';
+import { type CacheEntry, type DanmakuCache, isFresh, withMine } from './cache';
 import { type Comment, type HeatSegment, lean } from './comments';
 import { promptOf } from './params';
 import type { MainRpc } from './rpc';
@@ -40,6 +40,8 @@ export class Session {
   phase: Phase = 'fetching';
   error = '';
   comments: Comment[] = [];
+  /** Posted from here (F-21-AC3), also inside `comments`. */
+  private mine: Comment[] = [];
   total = 0;
   heatmap: HeatSegment[] = [];
   complete = false;
@@ -85,11 +87,13 @@ export class Session {
   async run(): Promise<void> {
     const c = await this.deps.cache.get(this.videoId).catch(() => undefined);
     if (c) {
+      this.mine = c.mine ?? [];
       this.placements = new Map(Object.entries(c.placements ?? {}));
       if (c.aiFailed?.reason === 'no_transcript' && isFresh({ t: c.aiFailed.t, complete: true }, Date.now(), this.p.cache.days)) this.aiFailed = 'no_transcript';
     }
     if (c && isFresh(c, Date.now(), this.p.cache.days)) {
-      Object.assign(this, { comments: c.comments, total: c.total, heatmap: c.heatmap, complete: true, fetchedAt: c.t, phase: c.comments.length ? 'ready' : 'none' });
+      const comments = withMine(c.comments, this.mine);
+      Object.assign(this, { comments, total: c.total, heatmap: c.heatmap, complete: true, fetchedAt: c.t, phase: comments.length ? 'ready' : 'none' });
       this.timing.cached = true;
       this.rebuild();
       this.deps.log.debug(`${this.videoId}: ${c.comments.length} comments from the cache`);
@@ -115,7 +119,9 @@ export class Session {
         return;
       }
       const limit = fetchLimit(this.info.duration, this.p.comments);
-      const seen = new Set<string>();
+      this.comments = withMine(this.comments, this.mine);
+      const seen = new Set<string>(this.mine.map((c) => c.id));
+      const mineTexts = new Set(this.mine.map((c) => c.text));
       let token: string | undefined = w.token;
       let placed = false;
       while (token && this.comments.length < limit) {
@@ -124,7 +130,7 @@ export class Session {
         this.timing.pages++;
         if (page.total !== undefined) this.total = page.total;
         for (const c of page.comments) {
-          if (seen.has(c.id)) continue;
+          if (seen.has(c.id) || mineTexts.has(c.text)) continue;
           seen.add(c.id);
           this.comments.push(lean(c));
         }
@@ -155,6 +161,15 @@ export class Session {
     if (this.complete) await this.save();
     this.logLine('fetched');
     void this.placeWithAi();
+  }
+
+  /** F-21-AC3: a danmaku just posted from here: on the timeline at once, and cached. */
+  async addMine(c: Comment): Promise<void> {
+    this.mine.push(c);
+    this.comments = withMine(this.comments, [c]);
+    if (this.phase === 'none' || this.phase === 'error') this.phase = 'ready';
+    this.rebuild();
+    await this.save();
   }
 
   /** Where the player is in this video (0 when another one is on). */
@@ -285,10 +300,11 @@ export class Session {
 
   private async save(): Promise<void> {
     const e: CacheEntry = {
-      t: this.fetchedAt, used: Date.now(), total: this.total, heatmap: this.heatmap, comments: this.comments, complete: this.complete,
+      t: this.fetchedAt, used: Date.now(), total: this.total, heatmap: this.heatmap, comments: this.comments.filter((c) => !c.mine), complete: this.complete,
       title: this.info.title, duration: this.info.duration,
       placements: Object.fromEntries(this.placements),
       aiFailed: this.aiFailed === 'no_transcript' ? { reason: 'no_transcript', t: Date.now() } : undefined,
+      ...(this.mine.length ? { mine: this.mine } : {}),
     };
     await this.deps.cache.set(this.videoId, e).catch((err) => this.deps.log.warn(`${this.videoId}: caching failed: ${String(err)}`));
   }

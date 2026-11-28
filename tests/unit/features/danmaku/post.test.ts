@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { composeText, parseComposer, parseCreated, PostError } from '@/features/danmaku/post';
+import { composeText, ownComment, parseComposer, parseCreated, PostError, postWaitMs, recentPosts } from '@/features/danmaku/post';
 
 /** A first comments page whose header has the simplebox as measured 2026-11-28 (research/2026-11-28-发评论接口实测.md). */
 function firstPage(box: 'signed-in' | 'signed-out' | 'none') {
@@ -56,5 +56,35 @@ describe('parseCreated', () => {
   it('F-21-AC9 throws a PostError on an error message response', () => {
     const j = { actions: [{ addToToastAction: { item: { notificationActionRenderer: { responseText: { simpleText: 'Something went wrong' } } } } }], actionResult: { status: 'STATUS_FAILED' } };
     expect(() => parseCreated(j)).toThrow('Something went wrong');
+  });
+});
+
+describe('ownComment', () => {
+  it('F-21-AC3 is our own, timestamped at the moment, with what YouTube told us', () => {
+    const c = ownComment({ sec: 155.7, body: ' 这里太绝了 ', id: 'Ugx1', author: '@me', avatar: 'https://example.invalid/a.jpg' });
+    expect(c).toMatchObject({ id: 'Ugx1', text: '2:35 这里太绝了', author: '@me', avatar: 'https://example.invalid/a.jpg', mine: true, likes: 0, hasLink: false });
+    expect(c.stamps).toEqual([{ sec: 155, start: 0, len: 4 }]);
+  });
+  it('F-21-AC3 gets an id of its own when YouTube gave none', () => {
+    expect(ownComment({ sec: 5, body: 'hi', now: 42 }).id).toBe('mine-42');
+  });
+});
+
+describe('postWaitMs', () => {
+  const NOW = 1_000_000;
+  it('F-21-AC4 lets two a minute through by default', () => {
+    expect(postWaitMs([], NOW, 2)).toBe(0);
+    expect(postWaitMs([NOW - 10_000], NOW, 2)).toBe(0);
+  });
+  it('F-21-AC4 a third waits until the older one is a minute old', () => {
+    expect(postWaitMs([NOW - 10_000, NOW - 40_000], NOW, 2)).toBe(20_000);
+    expect(postWaitMs([NOW - 10_000, NOW - 40_000, NOW - 90_000], NOW, 2)).toBe(20_000);
+  });
+  it('F-21-AC4 follows the setting', () => {
+    expect(postWaitMs([NOW - 10_000, NOW - 40_000], NOW, 3)).toBe(0);
+    expect(postWaitMs([NOW - 10_000], NOW, 1)).toBe(50_000);
+  });
+  it('F-21-AC4 forgets sends older than a minute', () => {
+    expect(recentPosts([NOW - 61_000, NOW - 5_000], NOW)).toEqual([NOW - 5_000]);
   });
 });

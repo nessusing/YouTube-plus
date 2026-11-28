@@ -28,7 +28,8 @@ export function stampCards(cs: Comment[], duration: number, p: DanmakuParams): S
     const first = hits[i]!.t;
     const group: Comment[] = [];
     for (; i < hits.length && hits[i]!.t <= first + 2 * p.stamps.clusterSec; i++) if (!group.includes(hits[i]!.c)) group.push(hits[i]!.c);
-    group.sort((a, b) => b.likes - a.likes);
+    // Our own first (F-21-AC3): it was just posted for this moment, it must show.
+    group.sort((a, b) => Number(!!b.mine) - Number(!!a.mine) || b.likes - a.likes);
     const shown = group.slice(0, p.stamps.rotateMax);
     cards.push({
       start: Math.floor(first / STEP_SEC) * STEP_SEC,

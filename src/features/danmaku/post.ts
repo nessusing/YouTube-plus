@@ -2,6 +2,7 @@
 // 2026-11-28, see docs/research/2026-11-28-发评论接口实测.md. The response of a
 // real post has not been seen yet, so parseCreated reads it loosely.
 
+import type { Comment } from './comments';
 import { clock } from './preview';
 
 /** Can this video take a comment from us, and with what. */
@@ -35,6 +36,34 @@ export function composeText(sec: number, body: string): string {
   return `${clock(sec)} ${body.trim()}`;
 }
 
+/** F-21-AC3: what we show and cache for a danmaku we just posted, before YouTube has it to read back. */
+export function ownComment(o: { sec: number; body: string; id?: string; author?: string; avatar?: string; now?: number }): Comment {
+  const stamp = clock(o.sec);
+  return {
+    id: o.id ?? `mine-${o.now ?? Date.now()}`,
+    text: composeText(o.sec, o.body),
+    author: o.author ?? '',
+    likes: 0, replies: 0, ageDays: 0,
+    stamps: [{ sec: Math.max(0, Math.floor(o.sec)), start: 0, len: stamp.length }],
+    images: [],
+    hasLink: false,
+    ...(o.avatar ? { avatar: o.avatar } : {}),
+    mine: true,
+  };
+}
+
+const MINUTE_MS = 60_000;
+
+/** F-21-AC4: the send times still inside the last minute. */
+export const recentPosts = (sent: number[], now: number): number[] => sent.filter((t) => t > now - MINUTE_MS && t <= now);
+
+/** F-21-AC4: how long until another one may go (0: now), with at most `perMinute` a minute. */
+export function postWaitMs(sent: number[], now: number, perMinute: number): number {
+  const recent = recentPosts(sent, now).sort((a, b) => a - b);
+  if (recent.length < Math.max(1, perMinute)) return 0;
+  return recent[recent.length - Math.max(1, perMinute)]! + MINUTE_MS - now;
+}
+
 /** From the first comments page (a `next` call with the comments token). */
 export function parseComposer(j: unknown): Composer {
   const box = obj(find(at(j, 'onResponseReceivedEndpoints'), 'commentSimpleboxRenderer')[0]);
@@ -45,8 +74,8 @@ export function parseComposer(j: unknown): Composer {
   return avatar ? { params, avatar } : { params };
 }
 
-/** The `comment/create_comment` response: the new comment's id when it says; throws PostError on a failure status. */
-export function parseCreated(j: unknown): { id?: string } {
+/** The `comment/create_comment` response: the new comment's id (and author) when it says; throws PostError on a failure status. */
+export function parseCreated(j: unknown): { id?: string; author?: string } {
   const status = str(at(j, 'actionResult', 'status'));
   if (status && status !== 'STATUS_SUCCEEDED') {
     const msg = [...find(at(j, 'actionResult', 'feedback'), 'message'), ...find(at(j, 'actions'), 'responseText')].map(text).find(Boolean);
@@ -55,5 +84,8 @@ export function parseCreated(j: unknown): { id?: string } {
   const id = [...find(at(j, 'frameworkUpdates'), 'commentEntityPayload').map((e) => at(e, 'properties', 'commentId')), ...find(at(j, 'actions'), 'commentRenderer').map((c) => at(c, 'commentId'))]
     .map(str)
     .find(Boolean);
-  return id ? { id } : {};
+  const author = [...find(at(j, 'frameworkUpdates'), 'commentEntityPayload').map((e) => at(e, 'author', 'displayName')), ...find(at(j, 'actions'), 'commentRenderer').map((c) => text(at(c, 'authorText')))]
+    .map(str)
+    .find(Boolean);
+  return { ...(id ? { id } : {}), ...(author ? { author } : {}) };
 }

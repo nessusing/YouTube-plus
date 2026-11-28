@@ -26,9 +26,37 @@ describe('filterComments', () => {
   });
 
   it('F-12-AC5 does not count the timestamp as words', () => {
-    const c = comment('2:35 so good');
-    expect(ownText(c)).toBe('so good');
-    expect(reasons(run(c))).toEqual([['2:35 so good', 'short']]);
+    expect(ownText(comment('2:35 so good'))).toBe('so good');
+    expect(ownText(comment('2:35'))).toBe('');
+  });
+
+  it('F-12-AC5 a timestamped comment is not dropped as too short or pure emoji (D-035)', () => {
+    const r = run(comment('2:35 so good'), comment('1:10 😂😂'), comment('0:42 哈哈'), comment('so good'), comment('😂😂'));
+    expect(r.kept.map((c) => c.text)).toEqual(['2:35 so good', '1:10 😂😂', '0:42 哈哈']);
+    expect(reasons(r)).toEqual([['so good', 'short'], ['😂😂', 'emoji']]);
+  });
+
+  it('F-12-AC5 a timestamped comment with a link is still dropped', () => {
+    expect(reasons(run(comment('2:35 look', { hasLink: true })))).toEqual([['2:35 look', 'link']]);
+  });
+
+  it('F-12-AC5 timestamped duplicates count only at the same moment (D-035)', () => {
+    const a = comment('2:35 太绝了', { id: 'a', likes: 1 });
+    const b = comment('2:35 太绝了！', { id: 'b', likes: 9 });
+    const c = comment('3:10 太绝了', { id: 'c' });
+    const d = comment('太绝了，这一段真的太绝了', { id: 'd' });
+    const r = run(a, b, c, d);
+    expect(r.kept.map((x) => x.id)).toEqual(['b', 'c', 'd']);
+    expect(r.dropped).toEqual([{ comment: a, reason: 'duplicate' }]);
+  });
+
+  it('F-21-AC3 our own danmaku is never dropped, and wins over its duplicate', () => {
+    const mine = comment('2:35 好', { id: 'mine', mine: true });
+    const same = comment('2:35 好', { id: 'theirs', likes: 99 });
+    const link = comment('0:05 see https://example.com', { id: 'm2', mine: true, hasLink: true });
+    const r = run(same, mine, link);
+    expect(r.kept.map((x) => x.id)).toEqual(['mine', 'm2']);
+    expect(r.dropped).toEqual([{ comment: same, reason: 'duplicate' }]);
   });
 
   it('F-12-AC5 keeps the most liked of duplicates, in the original order', () => {

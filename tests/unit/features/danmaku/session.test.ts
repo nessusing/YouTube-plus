@@ -60,3 +60,44 @@ describe('F-12-AC10 settings while playing', () => {
     expect(session.slots.some((x) => x.fly)).toBe(false);
   });
 });
+
+describe('F-21-AC3 our own danmaku', () => {
+  const mine = comment('0:30 mine', { id: 'mine-1', mine: true });
+
+  it('F-21-AC3 goes on the timeline at once and into the cache, apart from the fetched ones', async () => {
+    const { session, saved } = setup();
+    await session.run();
+    await session.addMine(mine);
+    expect(session.slots.some((s) => s.items.some((c) => c.id === 'mine-1'))).toBe(true);
+    const e = saved.at(-1)!;
+    expect(e.mine).toEqual([mine]);
+    expect(e.comments.some((c) => c.mine)).toBe(false);
+  });
+
+  it('F-21-AC3 shows on a video with no comments yet', async () => {
+    const { session, rpc } = setup();
+    (rpc.page as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ comments: [], total: 0 });
+    await session.run();
+    expect(session.phase).toBe('none');
+    await session.addMine(mine);
+    expect(session.phase).toBe('ready');
+    expect(session.slots.some((s) => s.items.some((c) => c.id === 'mine-1'))).toBe(true);
+  });
+
+  it('F-21-AC3 is still there from the cache, and after the comments are fetched again', async () => {
+    const t = Date.now();
+    const fresh = setup({ t, used: t, total: 30, heatmap: [], comments: cs, complete: true, title: 'A video', duration: 60, mine: [mine] });
+    await fresh.session.run();
+    expect(fresh.session.slots.some((s) => s.items.some((c) => c.id === 'mine-1'))).toBe(true);
+
+    const old = Date.now() - 30 * 86_400_000;
+    const stale = setup({ t: old, used: old, total: 30, heatmap: [], comments: cs, complete: true, mine: [mine] });
+    // YouTube reads it back as an ordinary comment with the same text: shown once, as ours.
+    (stale.rpc.page as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ comments: [...cs, comment('0:30 mine', { id: 'UgxReal' })], total: 31 });
+    await stale.session.run();
+    expect(stale.rpc.page).toHaveBeenCalled();
+    const shown = stale.session.comments.filter((c) => c.text === '0:30 mine');
+    expect(shown.map((c) => c.id)).toEqual(['mine-1']);
+    expect(stale.saved.at(-1)!.mine).toEqual([mine]);
+  });
+});

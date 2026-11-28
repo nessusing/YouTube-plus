@@ -2,7 +2,7 @@
 // player from right to left in lanes from the top. Shared by the player
 // overlay and the options page preview; drawn from video time every frame.
 
-import { AVATAR_CSS, commentNodes, fontPx, LINE_HEIGHT, sourceLabel } from './card-view';
+import { AVATAR_CSS, MINE_RING, commentNodes, fontPx, LINE_HEIGHT, sourceLabel } from './card-view';
 import { assignLanes, estimateFlyWidth, type FlyItem, flySec, ITEM_GAP, xAt } from './fly';
 import type { DisplayParams } from './params';
 
@@ -14,6 +14,7 @@ const CSS = `
   font-family: "YouTube Noto", Roboto, "Arial Unicode Ms", Arial, Helvetica, Verdana, "PT Sans Caption", sans-serif;
   padding: 0.2em 0.75em; border-radius: 999px; will-change: transform;
 }
+.strip.mine { box-shadow: ${MINE_RING}; }
 .handle { opacity: 0.72; font-weight: 500; margin-right: 0.45em; }
 ${AVATAR_CSS}
 .strip img:not(.avatar) { height: 1em; width: auto; vertical-align: -0.15em; }
@@ -103,7 +104,7 @@ export class FlyView {
 
   private strip(it: FlyItem, debug: boolean, measure = false): HTMLElement {
     const el = this.doc.createElement('div');
-    el.className = 'strip';
+    el.className = it.c.mine ? 'strip mine' : 'strip';
     el.append(...commentNodes(this.doc, it.c, measure));
     if (debug) el.append(Object.assign(this.doc.createElement('span'), { className: 'src', textContent: sourceLabel(it) }));
     return el;

@@ -24,6 +24,8 @@ const CSS = `
 #movie_player .ytpp-dm-say .send:hover:not(:disabled) { background: rgba(255,255,255,.2); }
 #movie_player .ytpp-dm-say .send:disabled { opacity: .35; cursor: default; }
 #movie_player .ytpp-dm-say .send svg { width: 18px; height: 18px; fill: currentColor; }
+#movie_player .ytpp-dm-say .send .wait { font-size: 12px; font-variant-numeric: tabular-nums; }
+#movie_player .ytpp-dm-say .send .wait:empty, #movie_player .ytpp-dm-say .send[data-wait] svg { display: none; }
 #movie_player .ytpp-dm-say[data-blocked] { opacity: .5; }
 #movie_player .ytpp-dm-say[data-blocked] .left { display: none; }
 `;
@@ -40,6 +42,8 @@ export interface SayDeps {
   send(sec: number, body: string): Promise<void>;
   /** Keep the control bar from hiding. */
   wake(): void;
+  /** F-21-AC4: ms until the next one may go (0: now). */
+  waitMs(): number;
 }
 
 export interface DanmakuSay {
@@ -51,6 +55,8 @@ export interface DanmakuSay {
   setBlocked(reason: string | undefined): void;
   /** A new video: start over (the text typed for the last one is dropped). */
   reset(): void;
+  /** Something it shows changed (the send limit, from another tab too). */
+  refresh(): void;
 }
 
 export function danmakuSay(deps: SayDeps): DanmakuSay {
@@ -62,6 +68,8 @@ export function danmakuSay(deps: SayDeps): DanmakuSay {
   let sending = false;
   let queued = false;
   let wakeTimer: ReturnType<typeof setInterval> | undefined;
+  let waitTimer: ReturnType<typeof setTimeout> | undefined;
+  let waitEl!: HTMLSpanElement;
   let box: HTMLDivElement | undefined;
   let input!: HTMLInputElement;
   let stampBtn!: HTMLButtonElement;
@@ -80,7 +88,15 @@ export function danmakuSay(deps: SayDeps): DanmakuSay {
     const n = SAY_MAX - charCount(input.value);
     left.textContent = String(n);
     left.title = t('dm.say.left', { n });
-    sendBtn.disabled = !!blocked || sending || !input.value.trim();
+    // F-21-AC4: over the limit, the send button dims and counts down; the text stays.
+    const wait = blocked ? 0 : deps.waitMs();
+    const secs = Math.ceil(wait / 1000);
+    sendBtn.toggleAttribute('data-wait', wait > 0);
+    waitEl.textContent = wait > 0 ? String(secs) : '';
+    sendBtn.title = wait > 0 ? t('dm.say.wait', { n: secs }) : t('dm.say.send');
+    sendBtn.disabled = !!blocked || sending || wait > 0 || !input.value.trim();
+    clearTimeout(waitTimer);
+    waitTimer = wait > 0 ? setTimeout(render, wait % 1000 || 1000) : undefined;
     holdBar();
   };
 
@@ -98,7 +114,7 @@ export function danmakuSay(deps: SayDeps): DanmakuSay {
 
   const send = async () => {
     const body = input.value.trim();
-    if (!body || blocked || sending) return;
+    if (!body || blocked || sending || deps.waitMs() > 0) return;
     const sec = stamp.sec ?? deps.now();
     sending = true;
     render();
@@ -166,7 +182,9 @@ export function danmakuSay(deps: SayDeps): DanmakuSay {
     const path = document.createElementNS(NS, 'path');
     path.setAttribute('d', SEND_PATH);
     svg.append(path);
-    sendBtn.append(svg);
+    waitEl = document.createElement('span');
+    waitEl.className = 'wait';
+    sendBtn.append(svg, waitEl);
     sendBtn.addEventListener('click', () => void send());
     b.append(stampBtn, input, left, sendBtn);
     // In a popped-out window (F-11) the page's listeners are not there and
@@ -238,6 +256,7 @@ export function danmakuSay(deps: SayDeps): DanmakuSay {
       for (const type of KEY_EVENTS) window.removeEventListener(type, onKey, true);
       box?.remove();
       box = undefined;
+      clearTimeout(waitTimer);
       shown = false;
       holdBar();
       removeStyle?.();
@@ -254,6 +273,9 @@ export function danmakuSay(deps: SayDeps): DanmakuSay {
     reset() {
       if (box) input.value = '';
       stamp.clear();
+      render();
+    },
+    refresh() {
       render();
     },
   };

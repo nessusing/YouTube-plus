@@ -21,6 +21,14 @@ describe('stampCards', () => {
     expect(r[0]!.durs).toEqual([1.5, 1.5]);
   });
 
+  it('F-21-AC3 our own danmaku goes first at its moment, even with no likes', () => {
+    const cs = [9, 7, 5].map((likes) => comment(`2:00 comment with ${likes} likes`, { likes }));
+    const mine = comment('2:00 mine', { mine: true });
+    const [card] = cards(...cs, mine);
+    expect(texts(card!)).toEqual(['2:00 mine', '2:00 comment with 9 likes', '2:00 comment with 7 likes']);
+    expect(card!.extra).toBe(1);
+  });
+
   it('F-12-AC6 rotates at most three and counts the rest', () => {
     const cs = [1, 7, 3, 9, 5].map((likes) => comment(`2:00 comment with ${likes} likes`, { likes }));
     const [card] = cards(...cs);

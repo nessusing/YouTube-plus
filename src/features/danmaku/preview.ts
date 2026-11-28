@@ -3,7 +3,7 @@
 
 import { DANMAKU_CACHE_PREFIX } from '@/core/storage-usage';
 import type { DanmakuSettings } from '@/core/settings';
-import type { CacheEntry } from './cache';
+import { type CacheEntry, withMine } from './cache';
 import { type Slot, type SlotKind, slotDur } from './schedule';
 import { type Mode, type PlanStats, planVideo } from './timeline';
 
@@ -17,7 +17,7 @@ export function cachedVideos(all: Record<string, unknown>): CachedVideo[] {
   return Object.entries(all)
     .filter(([k]) => k.startsWith(DANMAKU_CACHE_PREFIX))
     .map(([k, v]) => ({ videoId: k.slice(DANMAKU_CACHE_PREFIX.length), entry: v as CacheEntry }))
-    .filter((v) => v.entry.title !== undefined && !!v.entry.duration && v.entry.comments.length > 0)
+    .filter((v) => v.entry.title !== undefined && !!v.entry.duration && (v.entry.comments.length > 0 || !!v.entry.mine?.length))
     .sort((a, b) => b.entry.used - a.entry.used);
 }
 
@@ -30,7 +30,7 @@ export interface CachedPlan {
 /** As the player would lay it out; nothing is fetched and Gemini is not asked. */
 export function planCached({ videoId, entry }: CachedVideo, s: Pick<DanmakuSettings, 'placement' | 'style' | 'params'>): CachedPlan {
   const r = planVideo({
-    videoId, duration: entry.duration ?? 0, total: entry.total, comments: entry.comments, heatmap: entry.heatmap,
+    videoId, duration: entry.duration ?? 0, total: entry.total, comments: withMine(entry.comments, entry.mine ?? []), heatmap: entry.heatmap,
     placements: new Map(Object.entries(entry.placements ?? {})), aiFailed: !!entry.aiFailed,
   }, s);
   return { mode: r.mode, slots: r.slots, stats: { ...r.stats, fetched: entry.comments.length } };

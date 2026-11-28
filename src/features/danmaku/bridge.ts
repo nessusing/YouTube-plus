@@ -27,7 +27,7 @@ export interface MainApi {
   /** F-21: whether we can comment on this video, and the params to do it (fetched fresh: a cached video has none). */
   composer(videoId: string): Promise<Composer>;
   /** F-21-AC1: post `text` as a public comment with our account; rejects with YouTube's message on failure (F-21-AC9). */
-  post(params: string, text: string): Promise<{ id?: string }>;
+  post(params: string, text: string): Promise<{ id?: string; author?: string }>;
   /** F-21-AC6: keep the control bar from hiding for a while. */
   wake(): void;
 }

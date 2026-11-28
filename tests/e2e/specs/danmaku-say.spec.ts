@@ -16,6 +16,7 @@ const SEND = `${SAY} .send`;
 const CREATE = '**/youtubei/v1/comment/create_comment**';
 const NEXT = '**/youtubei/v1/next**';
 const CACHE = (id: string) => `danmaku/cache/${id}`;
+const SENT = 'danmaku/sent';
 const VID = VIDEOS.a;
 
 async function setDanmaku(ctx: BrowserContext, feature: boolean, active = true): Promise<void> {
@@ -59,7 +60,7 @@ async function fakeCreate(page: Page, ok = true): Promise<string[]> {
   await page.route(CREATE, async (route) => {
     sent.push(String((route.request().postDataJSON() as { commentText?: string }).commentText));
     await route.fulfill({ json: ok
-      ? { actionResult: { status: 'STATUS_SUCCEEDED' } }
+      ? { actionResult: { status: 'STATUS_SUCCEEDED' }, frameworkUpdates: { entityBatchUpdate: { mutations: [{ payload: { commentEntityPayload: { properties: { commentId: `UgxFAKE${sent.length}` }, author: { displayName: '@e2e-me' } } } }] } } }
       : { actionResult: { status: 'STATUS_FAILED', feedback: [{ message: { simpleText: 'Comment failed to post.' } }] } } });
   });
   return sent;
@@ -84,6 +85,7 @@ test.describe('danmaku input', () => {
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await setDanmaku(ctx, false);
     await storageRemove(ctx, 'local', CACHE(VID));
+    await storageRemove(ctx, 'local', SENT);
   });
 
   test('F-21-AC5 right after the danmaku button, only while danmaku is on; also in theater and fullscreen', async ({ page, open, ctx }) => {
@@ -228,5 +230,54 @@ test.describe('danmaku input', () => {
     await expect(page.locator(INPUT)).toHaveValue('hello');
     await page.waitForTimeout(2000);
     expect(sent).toHaveLength(1);
+  });
+
+  test('F-21-AC3 shown at once, outlined as ours, and kept in the video’s cache', async ({ page, open, ctx }) => {
+    await fakeCreate(page);
+    await watch(page, open);
+    await pauseAt(page, 10);
+    await showBar(page);
+    await page.locator(INPUT).click();
+    await page.keyboard.type('e2e mine');
+    await page.keyboard.press('Enter');
+    await expect(page.locator(INPUT)).toHaveValue('');
+    await expect.poll(() => page.evaluate(() => {
+      const c = document.querySelector('#movie_player .ytpp-dm-layer')?.shadowRoot?.querySelector<HTMLElement>('.card.mine:not(.measure)');
+      return c && !c.hidden ? c.textContent : undefined;
+    })).toContain('e2e mine');
+    const entry = (await storageGet(ctx, 'local', CACHE(VID))) as { mine?: { text: string; mine: boolean; id: string; author: string }[] };
+    expect(entry.mine).toEqual([expect.objectContaining({ text: '0:10 e2e mine', mine: true, id: 'UgxFAKE1', author: '@e2e-me' })]);
+
+    // Opened again: still there, from the cache.
+    await page.reload();
+    await waitForVideo(page, VID);
+    await pauseAt(page, 10);
+    await expect.poll(() => page.evaluate(() => document.querySelector('#movie_player .ytpp-dm-layer')?.shadowRoot?.querySelector('.card.mine:not(.measure)')?.textContent ?? '')).toContain('e2e mine');
+  });
+
+  test('F-21-AC4 over the limit the send button dims and counts down; the text stays', async ({ page, open, ctx }) => {
+    const now = Date.now();
+    await storageSet(ctx, 'local', { [SENT]: [now - 20_000, now - 5_000] });
+    const sent = await fakeCreate(page);
+    await watch(page, open);
+    await showBar(page);
+    await page.locator(INPUT).click();
+    await page.keyboard.type('third one');
+    await expect(page.locator(SEND)).toBeDisabled();
+    await expect(page.locator(SEND)).toHaveAttribute('data-wait', '');
+    const first = Number(await page.locator(`${SEND} .wait`).textContent());
+    expect(first).toBeGreaterThan(30);
+    expect(first).toBeLessThanOrEqual(40);
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(1500);
+    expect(sent).toEqual([]);
+    await expect(page.locator(INPUT)).toHaveValue('third one');
+    await expect.poll(async () => Number(await page.locator(`${SEND} .wait`).textContent())).toBeLessThan(first);
+
+    // The older send leaves the minute: it may go.
+    await storageSet(ctx, 'local', { [SENT]: [now - 5_000] });
+    await expect(page.locator(SEND)).toBeEnabled();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => sent).toEqual([expect.stringMatching(/third one$/)]);
   });
 });

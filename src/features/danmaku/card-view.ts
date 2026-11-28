@@ -38,6 +38,9 @@ export const screenLines = (p: Pick<DisplayParams, 'longLines'>): number => (p.l
  * text, top-aligned in the line box so it never makes the line taller. Width
  * and margin add up to AVATAR_EM (timing.ts).
  */
+/** F-21-AC3: our own danmaku is outlined (inside, so nothing measured moves). */
+export const MINE_RING = 'inset 0 0 0 2px rgba(255, 255, 255, 0.9)';
+
 export const AVATAR_CSS = `.avatar { display: inline-block; width: 1.2em; height: 1.2em; margin-right: 0.35em; border-radius: 50%; object-fit: cover; vertical-align: top; position: relative; top: ${(LINE_HEIGHT - 1.2) / 2}em; background: rgba(255, 255, 255, 0.15); }`;
 
 const CSS = `
@@ -48,6 +51,7 @@ const CSS = `
   font-family: "YouTube Noto", Roboto, "Arial Unicode Ms", Arial, Helvetica, Verdana, "PT Sans Caption", sans-serif;
   padding: ${PAD_Y}em ${PAD_LINES}; border-radius: 999px;
 }
+.card.mine { box-shadow: ${MINE_RING}; }
 .view { overflow: hidden; }
 .text { white-space: pre-line; overflow-wrap: anywhere; transition: transform 300ms ease; }
 .text.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); overflow: hidden; }
@@ -223,6 +227,7 @@ export class CardView {
       c.shown = comment.id;
       text.replaceChildren(...commentNodes(this.doc, comment));
       text.classList.toggle('clamp', clamped(frame.item));
+      card.classList.toggle('mine', !!comment.mine);
       text.style.setProperty('--lines', String(per));
       text.style.transition = 'none';
       text.style.transform = 'translateY(0px)';

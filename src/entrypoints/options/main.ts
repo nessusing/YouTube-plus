@@ -684,6 +684,7 @@ const DM_GROUPS: { g: keyof DanmakuParams; hint?: MsgKey; fields: Field[] }[] = 
     f('ai', 'relevanceWeight', 0, 10, 0.1), f('ai', 'heatWeight', 0, 10, 0.1), f('ai', 'idleSec', 5, 120, 1, SEC),
   ] },
   { g: 'cache', fields: [f('cache', 'days', 1, 60, 1, 'opt.dm.u.days'), f('cache', 'mb', 0.5, 50, 0.5, 'opt.dm.u.mb')] },
+  { g: 'post', hint: 'opt.dm.g.postHint', fields: [f('post', 'perMinute', 1, 10, 1, ITEMS)] },
 ];
 
 const paramOf = (s: Settings, g: keyof DanmakuParams) => s.danmaku.params[g] as unknown as Record<string, unknown>;

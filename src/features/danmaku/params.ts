@@ -107,6 +107,11 @@ export interface CacheParams {
   mb: number;
 }
 
+/** Sending danmaku (F-21-AC4): a public comment each, so not too often. */
+export interface PostParams {
+  perMinute: number;
+}
+
 export interface DanmakuParams {
   display: DisplayParams;
   comments: CommentParams;
@@ -115,6 +120,7 @@ export interface DanmakuParams {
   local: LocalParams;
   ai: AiParams;
   cache: CacheParams;
+  post: PostParams;
 }
 
 /** Filled in by buildPlacementPrompt (ai.ts). {{url}} and {{comments}} are required. */
@@ -164,6 +170,7 @@ export const DEFAULT_PARAMS: DanmakuParams = {
     relevanceWeight: 2, heatWeight: 1, ambient: true, idleSec: 20, fallback: 'local',
   },
   cache: { days: 7, mb: 3 },
+  post: { perMinute: 2 },
 };
 
 /** The prompt in use. */

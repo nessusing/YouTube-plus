@@ -25,6 +25,16 @@ export interface CacheEntry {
   placements?: Record<string, Placement>;
   /** AI mode could not run for this video (e.g. "no_transcript"), with when. */
   aiFailed?: { reason: string; t: number };
+  /** Danmaku this user posted from here (F-21-AC3): kept through refetches, which rarely bring them back. */
+  mine?: Comment[];
+}
+
+/** Our own first, then the fetched ones that are not copies of them (same id, or same text: YouTube's read-back). */
+export function withMine(fetched: Comment[], mine: Comment[]): Comment[] {
+  if (!mine.length) return fetched;
+  const ids = new Set(mine.map((c) => c.id));
+  const texts = new Set(mine.map((c) => c.text));
+  return [...mine, ...fetched.filter((c) => !ids.has(c.id) && !texts.has(c.text))];
 }
 
 const DAY_MS = 86_400_000;
@@ -60,6 +70,15 @@ export class DanmakuCache {
   async set(videoId: string, e: CacheEntry): Promise<void> {
     await browser.storage.local.set({ [key(videoId)]: { ...e, used: Date.now() } });
     await this.trim();
+  }
+
+  /** F-21-AC3: add a danmaku we posted to a video's entry (a stub, refetched later, when there is none). */
+  async addMine(videoId: string, c: Comment): Promise<void> {
+    const k = key(videoId);
+    const e = (await browser.storage.local.get(k))[k] as CacheEntry | undefined;
+    const now = Date.now();
+    const base: CacheEntry = e ?? { t: 0, used: now, total: 0, heatmap: [], comments: [], complete: false };
+    await this.set(videoId, { ...base, mine: [...(base.mine ?? []), c] });
   }
 
   async trim(): Promise<void> {

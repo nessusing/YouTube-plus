@@ -13,6 +13,7 @@ A Chrome extension (MV3) with a few tools for YouTube. No API key: it uses the G
 
 - **TL;DR** — an icon on every thumbnail opens Gemini's key points and says whether the title is honest.
 - **Comment danmaku** — comments appear over the video at the moment they talk about, as caption cards, flying lines or a side panel. Off by default.
+- **Send danmaku** — type in the box next to the danmaku button; it goes out as a public YouTube comment from your account, starting with the moment you began typing. At most 2 a minute by default.
 - **Queue** — use one of your own playlists as the queue, so it survives tabs and devices; watched videos can be removed.
 - **Player** — the watch-page player shrinks to a corner window as you scroll; the miniplayer gets controls, free dragging, minimize and a desktop pop-out; back-to-top and single-video loop.
 

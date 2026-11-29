@@ -84,7 +84,9 @@ const PIP_CSS = `
 html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
 body > #movie_player { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; }
 #movie_player .ytp-miniplayer-ui, #movie_player .ytpp-pip-open, #movie_player .ytpp-pip-open-tip,
-#movie_player .ytpp-mini-min, #movie_player .ytpp-float-expand { display: none !important; }
+#movie_player .ytpp-mini-min, #movie_player .ytpp-float-expand,
+/* F-12-AC2: no danmaku button or input here either. */
+#movie_player .ytpp-dm-btn, #movie_player .ytpp-dm-tip, #movie_player .ytpp-dm-say { display: none !important; }
 #movie_player.ytp-player-minimized .ytp-chrome-bottom,
 #movie_player.ytp-player-minimized .ytp-gradient-bottom { display: block !important; }
 #movie_player.ytp-player-minimized > .ytp-progress-bar-container { display: none !important; }

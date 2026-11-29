@@ -15,6 +15,8 @@ const LINES_ON = 'M7.5 8H16.5A1 1 0 0 1 16.5 10H7.5A1 1 0 0 1 7.5 8ZM7.5 11.5H13
 
 const CSS = `
 #movie_player .ytpp-dm-btn { display: flex; align-items: center; justify-content: center; position: relative; }
+/* F-12-AC2: not in the miniplayer's control bar (F-07-AC1 shows that bar). */
+ytd-app[miniplayer-is-active] #movie_player .ytpp-dm-btn { display: none; }
 #movie_player .ytpp-dm-btn svg { width: 24px; height: 24px; display: block; overflow: visible; }
 #movie_player .ytpp-dm-btn .on, #movie_player .ytpp-dm-btn[aria-pressed="true"] .off { display: none; }
 #movie_player .ytpp-dm-btn[aria-pressed="true"] .on { display: inline; }

@@ -5,6 +5,7 @@
 import type { BrowserContext, Page, Route } from '@playwright/test';
 import { expect, test } from '../support/fixtures';
 import { VIDEOS } from '../support/env';
+import { toMini, toWatch } from '../support/ui';
 import { lastToast, player, storageGet, storageRemove, storageSet, waitForVideo } from '../support/yt';
 
 const BTN = '#movie_player .ytpp-dm-btn';
@@ -128,6 +129,33 @@ test.describe('danmaku input', () => {
     await page.setViewportSize({ width: 520, height: 800 });
     await expect(page.locator(SAY)).toBeHidden();
     await page.setViewportSize(before ?? { width: 1400, height: 1000 });
+    await expect(page.locator(SAY)).toBeVisible();
+  });
+
+  test('F-12-AC2 F-21-AC5 no danmaku button or input in the miniplayer’s or the pop-out window’s control bar', async ({ ctx, page, open }) => {
+    await watch(page, open);
+    await expect(page.locator(SAY)).toBeVisible();
+
+    await toMini(page);
+    const mini = page.locator('ytd-miniplayer #movie_player');
+    await mini.hover();
+    // The official bar is there (F-07-AC1), without ours.
+    await expect(mini.locator('.ytp-chrome-bottom')).toBeVisible();
+    await expect(page.locator(BTN)).toBeHidden();
+    await expect(page.locator(SAY)).toBeHidden();
+
+    const [pip] = await Promise.all([ctx.waitForEvent('page'), page.keyboard.press('Shift+I')]);
+    await pip.mouse.move(200, 150);
+    await expect(pip.locator('.ytp-chrome-bottom')).toBeVisible();
+    await expect(pip.locator(BTN)).toHaveCount(1);
+    await expect(pip.locator(BTN)).toBeHidden();
+    await expect(pip.locator(SAY)).toBeHidden();
+
+    // Back on the watch page, both are there again.
+    await pip.locator('.ytpp-pip-close').click();
+    await toWatch(page);
+    await showBar(page);
+    await expect(page.locator(BTN)).toBeVisible();
     await expect(page.locator(SAY)).toBeVisible();
   });
 

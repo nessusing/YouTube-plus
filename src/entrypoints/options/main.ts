@@ -12,7 +12,7 @@ import { getProfile, updateProfile, type Identity } from '@/features/queue/profi
 import type { PlaylistRef } from '@/features/queue/rpc';
 import type { TldrStatus } from '@/features/tldr/service';
 import { clearCategory, DANMAKU_CACHE_PREFIX, formatBytes, getStorageUsage, type StorageCategory } from '@/core/storage-usage';
-import { DEFAULT_SETTINGS, FEATURES, featureOn, getSettings, saveSettings, type NotifySettings, type PlayerSettings, type Settings, DANMAKU_STYLES, type DanmakuStyle } from '@/core/settings';
+import { DEFAULT_SETTINGS, FEATURES, featureOn, getSettings, saveSettings, SCROLL_SPEED_MAX, SCROLL_SPEED_MIN, type NotifySettings, type PlayerSettings, type Settings, DANMAKU_STYLES, type DanmakuStyle } from '@/core/settings';
 import { NOTIFY_PREVIEW, NOTIFY_X_KEY } from '@/core/notify';
 import { missingPlaceholders } from '@/features/danmaku/ai';
 import { CardView } from '@/features/danmaku/card-view';
@@ -613,6 +613,20 @@ const resetPos = button(t('opt.player.resetPos'), async () => {
   flash(resetPos, t('opt.player.resetDone'));
 });
 group(player, t('opt.player.sub'), undefined, playerList, el('div', { className: 'inline mt-lg' }, resetPos));
+
+// Watch page (F-24-AC2): recommendations auto-scroll, its speed.
+{
+  const speed = numberInput(() => settings.watch.scrollSpeed, (s, v) => { s.watch.scrollSpeed = v; }, SCROLL_SPEED_MIN, SCROLL_SPEED_MAX);
+  speed.setAttribute('aria-label', t('opt.watch.speed'));
+  speed.disabled = !settings.watch.autoScroll;
+  const sw = toggle(t('opt.watch.autoScroll'), settings.watch.autoScroll, (v) => {
+    speed.disabled = !v;
+    void update((s) => { s.watch.autoScroll = v; });
+  }, t('opt.watch.autoScrollDesc'));
+  const body = el('div', { className: 'switch-body' },
+    inline(el('span', { className: 'muted', textContent: t('opt.watch.speed') }), speed, el('span', { className: 'muted', textContent: t('opt.watch.speedUnit') })));
+  group(player, t('opt.watch.group'), undefined, el('div', { className: 'stack' }, el('div', { className: 'option' }, sw, body)));
+}
 
 // ---------- comment danmaku (F-12) ----------
 

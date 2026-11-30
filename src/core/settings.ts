@@ -81,6 +81,16 @@ export interface DanmakuSettings {
   params: DanmakuParams;
 }
 
+/** The watch page (F-24). */
+export interface WatchSettings {
+  /** The recommendations column scrolls itself. */
+  autoScroll: boolean;
+  /** Pixels per second, SCROLL_SPEED_MIN–SCROLL_SPEED_MAX. */
+  scrollSpeed: number;
+}
+export const SCROLL_SPEED_MIN = 5;
+export const SCROLL_SPEED_MAX = 300;
+
 export interface Settings {
   /** Master switch: when false, no feature runs. */
   enabled: boolean;
@@ -92,6 +102,7 @@ export interface Settings {
   storage: StorageLimits;
   notify: NotifySettings;
   danmaku: DanmakuSettings;
+  watch: WatchSettings;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -104,6 +115,7 @@ export const DEFAULT_SETTINGS: Settings = {
   storage: { logMB: 2, tldrCacheMB: 5 },
   notify: { position: 'bottom', maxVisible: 3, plainSec: 4, actionSec: 6, errorSec: 8 },
   danmaku: { active: true, placement: 'local', style: 'card', debug: false, params: DEFAULT_PARAMS },
+  watch: { autoScroll: true, scrollSpeed: 30 },
 };
 
 /** A feature runs only when both the master switch and its own switch are on. */
@@ -134,7 +146,15 @@ export function withDefaults(stored: DeepPartial<Settings> | undefined): Setting
       debug: s.danmaku?.debug === true,
       params: paramsWithDefaults(s.danmaku?.params),
     },
+    watch: {
+      autoScroll: s.watch?.autoScroll !== false,
+      scrollSpeed: validSpeed(s.watch?.scrollSpeed) ? s.watch!.scrollSpeed! : DEFAULT_SETTINGS.watch.scrollSpeed,
+    },
   };
+}
+
+function validSpeed(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= SCROLL_SPEED_MIN && v <= SCROLL_SPEED_MAX;
 }
 
 export async function getSettings(): Promise<Settings> {

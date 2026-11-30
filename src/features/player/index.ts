@@ -13,6 +13,7 @@ import { miniDrag } from './mini-drag';
 import { miniMinimize } from './mini-minimize';
 import { floatPlayer } from './float';
 import { pip as pipPart } from './pip';
+import { relatedScroll } from './related-scroll';
 import { SEL } from './selectors';
 
 import { PLAYER_PAGE_CHECKS } from './consts';
@@ -44,9 +45,21 @@ export async function startPlayer(): Promise<void> {
     pip,
   };
   const on = new Set<keyof PlayerSettings>();
+  // F-24: its own settings group (watch), so not one of the boolean parts.
+  const related = relatedScroll(log);
+  let relatedOn = false;
 
   const apply = (s: Settings) => {
     pip.setShortcut(s.shortcuts.pip);
+    related.setSpeed(s.watch.scrollSpeed);
+    const wantRelated = featureOn(s, 'player') && s.watch.autoScroll;
+    try {
+      if (wantRelated && !relatedOn) related.enable();
+      else if (!wantRelated && relatedOn) related.disable();
+      relatedOn = wantRelated;
+    } catch (e) {
+      log.error(`relatedScroll ${wantRelated ? 'enable' : 'disable'} failed`, e);
+    }
     for (const k of Object.keys(parts) as (keyof PlayerSettings)[]) {
       const want = featureOn(s, 'player') && s.player[k];
       try {

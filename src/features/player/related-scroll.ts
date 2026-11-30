@@ -1,0 +1,150 @@
+// F-24: the watch page's recommendations scroll themselves.
+// The right column becomes a window-high sticky box; the recommendations in it
+// (#related) scroll on their own, under whatever sits above them (playlist,
+// queue, chat: F-24-AC7) and with the filter chips pinned at the top. Only in
+// the two-column layout: theater mode and narrow windows are left alone (F-24-AC6).
+
+import type { Toggleable } from '@/core/dom';
+import { injectStyle } from '@/core/dom';
+import type { Logger } from '@/core/log';
+import { ScrollPlan } from './related-scroll-core';
+
+const STYLE_ID = 'ytpp-related-scroll';
+const FADE_MS = 300;
+
+/** The layout we take over; anything else keeps YouTube's own. */
+const FLEXY = 'ytd-watch-flexy[is-two-columns_]:not([theater]):not([fullscreen])';
+export const RELATED_SCROLL_SEL = {
+  box: 'ytd-watch-flexy #secondary-inner > #related',
+  secondary: 'ytd-watch-flexy #secondary',
+  chip: 'yt-chip-cloud-chip-renderer',
+  continuation: 'ytd-continuation-item-renderer',
+  showMore: '#show-more-container button',
+  /** An open ⋮ menu or other popup: its item must not scroll away under it. */
+  popup: 'ytd-popup-container tp-yt-iron-dropdown',
+} as const;
+
+const CSS = `
+${FLEXY} #secondary {
+  position: sticky;
+  top: var(--ytd-masthead-height, 56px);
+  align-self: flex-start;
+  box-sizing: border-box;
+  height: calc(100vh - var(--ytd-masthead-height, 56px));
+  padding-bottom: 0;
+}
+${FLEXY} #secondary-inner {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+${FLEXY} #secondary-inner > * { flex: none; }
+${FLEXY} #secondary-inner > #related {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+${FLEXY} #related ytd-item-section-renderer > #header {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--yt-spec-base-background, #fff);
+}`;
+
+export interface RelatedScroll extends Toggleable {
+  setSpeed(pxPerSec: number): void;
+}
+
+export function relatedScroll(log: Logger): RelatedScroll {
+  let speed = 30;
+  let plan: ScrollPlan | undefined;
+  let raf = 0;
+  let removeStyle: (() => void) | undefined;
+  let fading = false;
+  let clickedMore = false;
+
+  const box = () => document.querySelector<HTMLElement>(RELATED_SCROLL_SEL.box);
+
+  /** Ours to scroll: the watch page, laid out in two columns, on screen. */
+  const active = (b: HTMLElement | null): b is HTMLElement =>
+    !!b && location.pathname === '/watch' && b.clientHeight > 0 && getComputedStyle(b).overflowY === 'auto';
+
+  const popupOpen = () =>
+    [...document.querySelectorAll<HTMLElement>(RELATED_SCROLL_SEL.popup)].some((d) => d.style.display !== 'none' && d.getAttribute('aria-hidden') !== 'true');
+
+  const toTop = () => {
+    const b = box();
+    if (b) b.scrollTop = 0;
+    plan?.reset();
+    clickedMore = false;
+  };
+
+  const loop = (b: HTMLElement) => {
+    fading = true;
+    b.style.transition = `opacity ${FADE_MS}ms`;
+    b.style.opacity = '0';
+    setTimeout(() => {
+      b.scrollTop = 0;
+      plan?.reset();
+      clickedMore = false;
+      b.style.opacity = '';
+      setTimeout(() => {
+        b.style.transition = '';
+        fading = false;
+      }, FADE_MS);
+    }, FADE_MS);
+  };
+
+  const frame = (now: number) => {
+    raf = requestAnimationFrame(frame);
+    if (!plan || fading) return;
+    const b = box();
+    if (!active(b)) return plan.reset();
+    // Hovered (F-24-AC3) or a menu open: hold still; the clock restarts after.
+    if (document.querySelector(RELATED_SCROLL_SEL.secondary)?.matches(':hover') || popupOpen()) return plan.reset();
+    const more = b.querySelector<HTMLElement>(RELATED_SCROLL_SEL.showMore);
+    const step = plan.tick({ top: b.scrollTop, height: b.scrollHeight, client: b.clientHeight, loading: !!b.querySelector(RELATED_SCROLL_SEL.continuation) }, now);
+    if (step.kind === 'move') b.scrollTop = step.top;
+    else if (step.kind === 'wait' && !clickedMore && more?.offsetParent) {
+      // Some layouts stop at a "Show more" button instead of loading on scroll.
+      clickedMore = true;
+      more.click();
+    } else if (step.kind === 'loop') {
+      log.debug('related: back to the top');
+      loop(b);
+    }
+  };
+
+  // Another filter chip (ours or YouTube's) or another video: start over (F-24-AC5).
+  const onClick = (e: Event) => {
+    const t = e.target as Element | null;
+    if (t?.closest?.(`${RELATED_SCROLL_SEL.secondary} ${RELATED_SCROLL_SEL.chip}`)) toTop();
+  };
+
+  return {
+    enable() {
+      if (plan) return;
+      plan = new ScrollPlan(speed);
+      removeStyle = injectStyle(STYLE_ID, CSS);
+      document.addEventListener('click', onClick, true);
+      document.addEventListener('yt-navigate-finish', toTop);
+      raf = requestAnimationFrame(frame);
+    },
+    disable() {
+      if (!plan) return;
+      cancelAnimationFrame(raf);
+      document.removeEventListener('click', onClick, true);
+      document.removeEventListener('yt-navigate-finish', toTop);
+      removeStyle?.();
+      const b = box();
+      if (b) b.style.opacity = b.style.transition = '';
+      plan = removeStyle = undefined;
+      fading = false;
+    },
+    setSpeed(v) {
+      speed = v;
+      plan?.setSpeed(v);
+    },
+  };
+}

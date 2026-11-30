@@ -268,8 +268,12 @@ test.describe('watch page', () => {
     }, VIDEOS.a);
     const ts = page.locator('#ytpp-e2e-ts');
     // Scroll so the link sits near the top of the window, with the player floating.
-    await ts.evaluate((a) => window.scrollTo({ top: window.scrollY + a.getBoundingClientRect().top - window.innerHeight * 0.3, behavior: 'instant' }));
-    await expect.poll(() => floating(page)).toBe(true);
+    // Repeated while waiting: until the comments load the page may be too short
+    // to get there (the right column no longer makes it long: F-24).
+    await expect.poll(async () => {
+      await ts.evaluate((a) => window.scrollTo({ top: window.scrollY + a.getBoundingClientRect().top - window.innerHeight * 0.3, behavior: 'instant' }));
+      return floating(page);
+    }).toBe(true);
     await page.waitForTimeout(500);
     // Measure and click with the mouse: a locator click could scroll first.
     const y = await scrollY(page);

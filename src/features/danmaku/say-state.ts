@@ -24,19 +24,27 @@ export function clip(s: string, max = SAY_MAX): string {
 export class SayStamp {
   /** Seconds into the video; undefined while the input is empty. */
   sec: number | undefined;
+  /** F-21-AC10: the user removed it; what is typed goes out without a moment. */
+  dropped = false;
 
   /** After each edit, with the input's new value and the video's time now. */
   input(value: string, now: number): void {
-    if (!value.trim()) this.sec = undefined;
-    else this.sec ??= now;
+    if (!value.trim()) this.clear();
+    else if (!this.dropped) this.sec ??= now;
   }
 
   refresh(now: number): void {
     this.sec = now;
   }
 
+  drop(): void {
+    this.sec = undefined;
+    this.dropped = true;
+  }
+
   clear(): void {
     this.sec = undefined;
+    this.dropped = false;
   }
 }
 

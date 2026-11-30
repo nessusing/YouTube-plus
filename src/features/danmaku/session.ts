@@ -172,6 +172,13 @@ export class Session {
     await this.save();
   }
 
+  /** F-21-AC11: show one posted without a moment, this time only: not in `mine`, so never cached. */
+  addPreview(c: Comment): void {
+    this.comments = withMine(this.comments, [c]);
+    if (this.phase === 'none' || this.phase === 'error') this.phase = 'ready';
+    this.rebuild();
+  }
+
   /** Where the player is in this video (0 when another one is on). */
   private now(): number {
     if (new URLSearchParams(location.search).get('v') !== this.videoId) return 0;

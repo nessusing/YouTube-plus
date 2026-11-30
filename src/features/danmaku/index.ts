@@ -14,7 +14,7 @@ import { DanmakuCache } from './cache';
 import { CHECK_VIDEO_ID, DANMAKU_PAGE_CHECKS } from './consts';
 import { CommentFeed } from './feed';
 import { overlay as makeOverlay } from './overlay';
-import { composeText, type Composer, ownComment, postWaitMs, recentPosts } from './post';
+import { composeText, type Composer, ownComment, postWaitMs, previewComment, recentPosts } from './post';
 import { connectMain } from './rpc';
 import { danmakuSay } from './say';
 import { Session } from './session';
@@ -102,8 +102,9 @@ export async function startDanmaku(): Promise<void> {
     }).catch((e) => log.error('saving the button state failed', e));
   });
   const blockedText = (c: Composer): string | undefined => ('blocked' in c ? t(c.blocked === 'signed-out' ? 'dm.say.signedOut' : 'dm.say.commentsOff') : undefined);
+  const videoTime = () => document.querySelector<HTMLVideoElement>('#movie_player video')?.currentTime ?? 0;
   const say = danmakuSay({
-    now: () => document.querySelector<HTMLVideoElement>('#movie_player video')?.currentTime ?? 0,
+    now: videoTime,
     wake: () => void rpc.wake().catch(() => {}),
     waitMs: () => postWaitMs(sent, Date.now(), settings.danmaku.params.post.perMinute),
     async send(sec, body) {
@@ -126,9 +127,15 @@ export async function startDanmaku(): Promise<void> {
       sent = [...recentPosts(sent, now), now];
       say.refresh();
       void browser.storage.local.set({ [SENT_KEY]: sent }).catch(() => {});
-      const mine = ownComment({ sec, body, ...r, avatar: 'avatar' in c ? c.avatar : undefined, now });
-      log.info(`${videoId}: posted a danmaku at ${Math.floor(sec)} s${r.id ? ` (${r.id})` : ''}`);
+      const own = { body, ...r, avatar: 'avatar' in c ? c.avatar : undefined, now };
       const s = session;
+      log.info(`${videoId}: posted a danmaku ${sec === undefined ? 'without a time' : `at ${Math.floor(sec)} s`}${r.id ? ` (${r.id})` : ''}`);
+      if (sec === undefined) {
+        // F-21-AC11: a preview at the moment it went out, if the video is still on.
+        if (s?.videoId === videoId) s.addPreview(previewComment({ ...own, sec: videoTime() }));
+        return;
+      }
+      const mine = ownComment({ ...own, sec });
       const keep = s?.videoId === videoId ? s.addMine(mine) : cache.addMine(videoId, mine);
       await keep.catch((e) => log.warn(`${videoId}: keeping our danmaku failed: ${String(e)}`));
     },

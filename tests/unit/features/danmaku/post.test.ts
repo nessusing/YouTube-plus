@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { composeText, ownComment, parseComposer, parseCreated, PostError, postWaitMs, recentPosts } from '@/features/danmaku/post';
+import { composeText, ownComment, previewComment, parseComposer, parseCreated, PostError, postWaitMs, recentPosts } from '@/features/danmaku/post';
 
 /** A first comments page whose header has the simplebox as measured 2026-11-28 (research/2026-11-28-发评论接口实测.md). */
 function firstPage(box: 'signed-in' | 'signed-out' | 'none') {
@@ -67,6 +67,15 @@ describe('ownComment', () => {
   });
   it('F-21-AC3 gets an id of its own when YouTube gave none', () => {
     expect(ownComment({ sec: 5, body: 'hi', now: 42 }).id).toBe('mine-42');
+  });
+});
+
+describe('without a timestamp', () => {
+  it('F-21-AC10 posts only what was typed', () => expect(composeText(undefined, ' 好看 ')).toBe('好看'));
+  it('F-21-AC11 the preview is our own, at the moment it went out, its text without a time', () => {
+    const c = previewComment({ sec: 155.7, body: ' 好看 ', id: 'Ugx2' });
+    expect(c).toMatchObject({ id: 'Ugx2', text: '好看', mine: true });
+    expect(c.stamps).toEqual([{ sec: 155, start: 0, len: 0 }]);
   });
 });
 

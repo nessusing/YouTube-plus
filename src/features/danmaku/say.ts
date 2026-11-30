@@ -1,6 +1,7 @@
 // The danmaku input (F-21): in the control bar right after the danmaku
 // button, there only while danmaku is on. The moment it will be posted at
-// sits at its left (click: now), the characters left at its right.
+// sits at its left (click: now; ×: post without one), the characters left at
+// its right.
 // Keys typed into it stay there (the player would take k, f, m, space,
 // digits…); Enter sends. While it has focus or text, the control bar stays.
 
@@ -16,11 +17,14 @@ const CSS = `
 #movie_player .ytpp-dm-say[hidden], html[data-ytpp-float] #movie_player .ytpp-dm-say, ytd-app[miniplayer-is-active] #movie_player .ytpp-dm-say { display: none; }
 #movie_player .ytpp-dm-say input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; padding: 0; background: transparent; color: inherit; font: inherit; }
 #movie_player .ytpp-dm-say input::placeholder { color: #fff; opacity: 1; }
-/* No moment shown yet: room of about two spaces before the text. */
-#movie_player .ytpp-dm-say .stamp:empty + input { padding-left: 0.6em; }
-#movie_player .ytpp-dm-say .stamp { flex: none; border: 0; padding: 3px 6px; border-radius: 10px; background: rgba(255,255,255,.16); color: inherit; font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
-#movie_player .ytpp-dm-say .stamp:hover { background: rgba(255,255,255,.28); }
-#movie_player .ytpp-dm-say .stamp:empty { display: none; }
+/* No moment shown: room of about two spaces before the text. */
+#movie_player .ytpp-dm-say .pill[hidden] + input { padding-left: 0.6em; }
+#movie_player .ytpp-dm-say .pill { flex: none; display: flex; overflow: hidden; border-radius: 10px; background: rgba(255,255,255,.16); }
+#movie_player .ytpp-dm-say .pill[hidden] { display: none; }
+#movie_player .ytpp-dm-say .pill button { border: 0; padding: 3px 6px; background: transparent; color: inherit; font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
+#movie_player .ytpp-dm-say .pill button:hover { background: rgba(255,255,255,.16); }
+#movie_player .ytpp-dm-say .pill .stamp { padding-right: 3px; }
+#movie_player .ytpp-dm-say .pill .unstamp { padding-left: 3px; }
 #movie_player .ytpp-dm-say .left { flex: none; color: rgba(255,255,255,.6); font-size: 12px; font-variant-numeric: tabular-nums; }
 #movie_player .ytpp-dm-say .send { flex: none; display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border: 0; padding: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
 #movie_player .ytpp-dm-say .send:hover:not(:disabled) { background: rgba(255,255,255,.2); }
@@ -40,8 +44,8 @@ const WAKE_MS = 1000;
 export interface SayDeps {
   /** The video's time now, in seconds. */
   now(): number;
-  /** Post it (the body, without the moment); rejects with a message to show. */
-  send(sec: number, body: string): Promise<void>;
+  /** Post it (the body, and the moment unless it was removed); rejects with a message to show. */
+  send(sec: number | undefined, body: string): Promise<void>;
   /** Keep the control bar from hiding. */
   wake(): void;
   /** F-21-AC4: ms until the next one may go (0: now). */
@@ -75,6 +79,7 @@ export function danmakuSay(deps: SayDeps): DanmakuSay {
   let box: HTMLDivElement | undefined;
   let input!: HTMLInputElement;
   let stampBtn!: HTMLButtonElement;
+  let pill!: HTMLSpanElement;
   let left!: HTMLSpanElement;
   let sendBtn!: HTMLButtonElement;
   const stamp = new SayStamp();
@@ -87,6 +92,7 @@ export function danmakuSay(deps: SayDeps): DanmakuSay {
     input.disabled = !!blocked;
     input.placeholder = blocked ?? t('dm.say.placeholder');
     stampBtn.textContent = stamp.sec === undefined ? '' : clock(stamp.sec);
+    pill.hidden = stamp.sec === undefined;
     const n = SAY_MAX - charCount(input.value);
     left.textContent = String(n);
     left.title = t('dm.say.left', { n });
@@ -117,7 +123,7 @@ export function danmakuSay(deps: SayDeps): DanmakuSay {
   const send = async () => {
     const body = input.value.trim();
     if (!body || blocked || sending || deps.waitMs() > 0) return;
-    const sec = stamp.sec ?? deps.now();
+    const sec = stamp.dropped ? undefined : (stamp.sec ?? deps.now());
     sending = true;
     render();
     try {
@@ -160,6 +166,21 @@ export function danmakuSay(deps: SayDeps): DanmakuSay {
       render();
       input.focus();
     });
+    // F-21-AC10: post it as a plain comment, without a moment.
+    const unstampBtn = document.createElement('button');
+    unstampBtn.type = 'button';
+    unstampBtn.className = 'unstamp';
+    unstampBtn.textContent = '×';
+    unstampBtn.title = t('dm.say.unstamp');
+    unstampBtn.setAttribute('aria-label', t('dm.say.unstamp'));
+    unstampBtn.addEventListener('click', () => {
+      stamp.drop();
+      render();
+      input.focus();
+    });
+    pill = document.createElement('span');
+    pill.className = 'pill';
+    pill.append(stampBtn, unstampBtn);
     input = document.createElement('input');
     input.type = 'text';
     input.enterKeyHint = 'send';
@@ -188,7 +209,7 @@ export function danmakuSay(deps: SayDeps): DanmakuSay {
     waitEl.className = 'wait';
     sendBtn.append(svg, waitEl);
     sendBtn.addEventListener('click', () => void send());
-    b.append(stampBtn, input, left, sendBtn);
+    b.append(pill, input, left, sendBtn);
     // In a popped-out window (F-11) the page's listeners are not there and
     // neither is ours on window: stopping here is enough.
     for (const type of KEY_EVENTS) b.addEventListener(type, onKey);

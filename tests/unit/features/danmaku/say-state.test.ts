@@ -41,6 +41,37 @@ describe('SayStamp', () => {
   });
 });
 
+describe('SayStamp without a moment', () => {
+  it('F-21-AC10 dropped: no moment, and typing on does not take one again', () => {
+    const s = new SayStamp();
+    s.input('hi', 10);
+    s.drop();
+    expect(s.sec).toBeUndefined();
+    expect(s.dropped).toBe(true);
+    s.input('hi there', 20);
+    expect(s.sec).toBeUndefined();
+    expect(s.dropped).toBe(true);
+  });
+  it('F-21-AC10 emptying the input brings the moment back for the next one', () => {
+    const s = new SayStamp();
+    s.input('hi', 10);
+    s.drop();
+    s.input('', 20);
+    expect(s.dropped).toBe(false);
+    s.input('again', 30);
+    expect(s.sec).toBe(30);
+  });
+  it('F-21-AC10 clear() (after sending) brings it back too', () => {
+    const s = new SayStamp();
+    s.input('hi', 10);
+    s.drop();
+    s.clear();
+    expect(s.dropped).toBe(false);
+    s.input('next', 30);
+    expect(s.sec).toBe(30);
+  });
+});
+
 describe('charCount / clip', () => {
   it('F-21-AC7 counts an emoji as one character', () => {
     expect(charCount('好👍🏽')).toBe(2);

@@ -101,3 +101,31 @@ describe('F-21-AC3 our own danmaku', () => {
     expect(stale.saved.at(-1)!.mine).toEqual([mine]);
   });
 });
+
+describe('F-21-AC11 the preview of one without a timestamp', () => {
+  const preview = comment('no time', { id: 'mine-2', mine: true, stamps: [{ sec: 30, start: 0, len: 0 }] });
+  const on = (s: Session) => s.slots.filter((x) => x.items.some((c) => c.id === 'mine-2'));
+
+  it('F-21-AC11 goes on the timeline at its moment, and is not cached', async () => {
+    const { session, saved } = setup();
+    await session.run();
+    const before = saved.length;
+    session.addPreview(preview);
+    expect(on(session).map((s) => s.moment)).toEqual([30]);
+    expect(saved).toHaveLength(before);
+    // A later save (new settings, more Gemini results) leaves it out too.
+    await session.addMine(comment('0:10 stamped', { id: 'mine-1', mine: true }));
+    const e = saved.at(-1)!;
+    expect(e.mine?.map((c) => c.id)).toEqual(['mine-1']);
+    expect(e.comments.some((c) => c.id === 'mine-2')).toBe(false);
+  });
+
+  it('F-21-AC11 shows on a video with no comments yet', async () => {
+    const { session, rpc } = setup();
+    (rpc.page as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ comments: [], total: 0 });
+    await session.run();
+    session.addPreview(preview);
+    expect(session.phase).toBe('ready');
+    expect(on(session)).toHaveLength(1);
+  });
+});

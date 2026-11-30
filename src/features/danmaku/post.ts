@@ -31,9 +31,9 @@ function find(o: unknown, key: string, out: unknown[] = []): unknown[] {
 }
 const text = (t: unknown): string => str(at(t, 'simpleText')) || arr(at(t, 'runs')).map((r) => str(at(r, 'text'))).join('');
 
-/** F-21-AC2: the comment starts with the moment, which YouTube turns into a link. */
-export function composeText(sec: number, body: string): string {
-  return `${clock(sec)} ${body.trim()}`;
+/** F-21-AC2: the comment starts with the moment, which YouTube turns into a link. F-21-AC10: without one, it is just what was typed. */
+export function composeText(sec: number | undefined, body: string): string {
+  return sec === undefined ? body.trim() : `${clock(sec)} ${body.trim()}`;
 }
 
 /** F-21-AC3: what we show and cache for a danmaku we just posted, before YouTube has it to read back. */
@@ -50,6 +50,14 @@ export function ownComment(o: { sec: number; body: string; id?: string; author?:
     ...(o.avatar ? { avatar: o.avatar } : {}),
     mine: true,
   };
+}
+
+/**
+ * F-21-AC11: what we show of a danmaku posted without a moment, once, at
+ * `sec`. It is placed like a timestamped one, but its text carries no time.
+ */
+export function previewComment(o: Parameters<typeof ownComment>[0]): Comment {
+  return { ...ownComment(o), text: composeText(undefined, o.body), stamps: [{ sec: Math.max(0, Math.floor(o.sec)), start: 0, len: 0 }] };
 }
 
 const MINUTE_MS = 60_000;

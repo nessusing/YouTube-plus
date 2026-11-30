@@ -12,6 +12,7 @@ const BTN = '#movie_player .ytpp-dm-btn';
 const SAY = '#movie_player .ytpp-dm-say';
 const INPUT = `${SAY} input`;
 const STAMP = `${SAY} .stamp`;
+const UNSTAMP = `${SAY} .unstamp`;
 const LEFT = `${SAY} .left`;
 const SEND = `${SAY} .send`;
 const CREATE = '**/youtubei/v1/comment/create_comment**';
@@ -281,6 +282,52 @@ test.describe('danmaku input', () => {
     await waitForVideo(page, VID);
     await pauseAt(page, 10);
     await expect.poll(() => page.evaluate(() => document.querySelector('#movie_player .ytpp-dm-layer')?.shadowRoot?.querySelector('.card.mine:not(.measure)')?.textContent ?? '')).toContain('e2e mine');
+  });
+
+  test('F-21-AC10 × drops the moment: only the text is sent, and the next one has a moment again', async ({ page, open }) => {
+    const sent = await fakeCreate(page);
+    await watch(page, open);
+    await pauseAt(page, 10);
+    await showBar(page);
+    await expect(page.locator(UNSTAMP)).toBeHidden();
+    await page.locator(INPUT).click();
+    await page.keyboard.type('whole ');
+    await expect(page.locator(UNSTAMP)).toBeVisible();
+    await page.locator(UNSTAMP).click();
+    await expect(page.locator(STAMP)).toBeHidden();
+    await expect(page.locator(UNSTAMP)).toBeHidden();
+    await expect(page.locator(INPUT)).toBeFocused();
+    await page.keyboard.type('video');
+    await expect(page.locator(STAMP)).toBeHidden();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => sent).toEqual(['whole video']);
+    await expect(page.locator(INPUT)).toHaveValue('');
+    await page.keyboard.type('timed');
+    await expect(page.locator(STAMP)).toHaveText('0:10');
+  });
+
+  test('F-21-AC11 without a moment it still shows in the player once, and is not cached', async ({ page, open, ctx }) => {
+    await fakeCreate(page);
+    await watch(page, open);
+    await pauseAt(page, 10);
+    await showBar(page);
+    await page.locator(INPUT).click();
+    await page.keyboard.type('e2e untimed');
+    await page.locator(UNSTAMP).click();
+    // Sent later than it was typed: it shows at the moment it went out.
+    await seek(page, 30);
+    await expect.poll(async () => Math.abs((await player(page)).time - 30) < 0.3).toBe(true);
+    await page.keyboard.press('Enter');
+    await expect(page.locator(INPUT)).toHaveValue('');
+    const card = () => page.evaluate(() => {
+      const c = document.querySelector('#movie_player .ytpp-dm-layer')?.shadowRoot?.querySelector<HTMLElement>('.card.mine:not(.measure)');
+      return c && !c.hidden ? c.textContent : undefined;
+    });
+    await expect.poll(card).toContain('e2e untimed');
+    expect(await card()).not.toContain('0:30');
+    const entry = (await storageGet(ctx, 'local', CACHE(VID))) as { mine?: unknown[]; comments: unknown[] };
+    expect(entry.mine ?? []).toEqual([]);
+    expect(entry.comments).toEqual([]);
   });
 
   test('F-21-AC4 over the limit the send button dims and counts down; the text stays', async ({ page, open, ctx }) => {

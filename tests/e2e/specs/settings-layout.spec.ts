@@ -78,3 +78,50 @@ for (const lang of ['en', 'zh'] as const) {
     });
   }
 }
+
+// The switches are drawn like YouTube's own (account settings), whose values
+// were read from the real page on 2026-11-30: a 36×14 track, grey on or off,
+// and a 20px knob that stays within the track's ends.
+const SWITCH = {
+  dark: { track: '113, 113, 113', on: 'rgb(62, 166, 255)', off: 'rgb(170, 170, 170)' },
+  light: { track: '144, 144, 144', on: 'rgb(6, 95, 212)', off: 'rgb(96, 96, 96)' },
+} as const;
+
+for (const scheme of ['dark', 'light'] as const) {
+  test(`F-01 settings switches look like YouTube's (${scheme})`, async () => {
+    const sw = await serviceWorker(ctx);
+    const page = await ctx.newPage();
+    try {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`chrome-extension://${new URL(sw.url()).host}/options.html`);
+      const input = page.locator('section:not([hidden]) input.switch').first();
+      await expect(input).toBeVisible();
+      /** Set without a change event, so nothing is saved; read once the knob has slid. */
+      const look = async (checked: boolean) => {
+        await input.evaluate((i: HTMLInputElement, v) => void (i.checked = v), checked);
+        await page.waitForTimeout(400);
+        return input.evaluate((i) => {
+          const bar = getComputedStyle(i);
+          const knob = getComputedStyle(i, '::after');
+          const x = parseFloat(knob.left) + new DOMMatrix(knob.transform === 'none' ? undefined : knob.transform).m41;
+          return {
+            track: [bar.width, bar.height, bar.borderRadius, bar.backgroundColor],
+            knob: [knob.width, knob.height, x, knob.top, knob.backgroundColor, knob.boxShadow],
+          };
+        });
+      };
+      const c = SWITCH[scheme];
+      const shadow = 'rgba(0, 0, 0, 0.6) 0px 1px 5px 0px';
+      expect(await look(true)).toEqual({
+        track: ['36px', '14px', '8px', `rgba(${c.track}, 0.5)`],
+        knob: ['20px', '20px', 16, '-3px', c.on, shadow],
+      });
+      expect(await look(false)).toEqual({
+        track: ['36px', '14px', '8px', `rgba(${c.track}, 0.4)`],
+        knob: ['20px', '20px', 0, '-3px', c.off, shadow],
+      });
+    } finally {
+      await page.close();
+    }
+  });
+}

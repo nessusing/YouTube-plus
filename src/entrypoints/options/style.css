@@ -12,9 +12,8 @@
   --link: #065fd4;
   --btn-line: rgba(0, 0, 0, 0.1);
   --btn-hover: #def1ff;
-  --sw-off-track: #909090;
-  --sw-off-knob: #ffffff;
-  --sw-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --sw-track: 144, 144, 144;
+  --sw-off-knob: #606060;
   --radio: #606060;
   --pass: #1e8e3e;
   --fail: #cc0000;
@@ -33,9 +32,8 @@
     --link: #3ea6ff;
     --btn-line: rgba(255, 255, 255, 0.2);
     --btn-hover: #263850;
-    --sw-off-track: #717171;
-    --sw-off-knob: #f1f1f1;
-    --sw-shadow: none;
+    --sw-track: 113, 113, 113;
+    --sw-off-knob: #aaaaaa;
     --radio: #f1f1f1;
     --pass: #81c995;
     --fail: #ff4e45;
@@ -144,6 +142,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 32px 0; }
 .switch-row { display: flex; align-items: flex-start; gap: 16px; cursor: pointer; }
 .switch-row .text { padding-top: 1px; }
 .switch-row .text small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+/* Values read from YouTube's account settings (2026-11-30). */
 input.switch {
   appearance: none;
   flex: none;
@@ -151,25 +150,25 @@ input.switch {
   width: 36px;
   height: 14px;
   margin: 3px 0 0;
-  border-radius: 7px;
-  background: var(--sw-off-track);
+  border-radius: 8px;
+  background: rgba(var(--sw-track), 0.4);
   cursor: pointer;
-  transition: background 0.15s;
+  transition: background-color 0.08s linear;
 }
 input.switch::after {
   content: "";
   position: absolute;
   top: -3px;
-  left: -2px;
+  left: 0;
   width: 20px;
   height: 20px;
   border-radius: 50%;
   background: var(--sw-off-knob);
-  box-shadow: var(--sw-shadow);
-  transition: transform 0.15s, background 0.15s;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.6);
+  transition: transform 0.08s linear, background-color 0.08s linear;
 }
-input.switch:checked { background: color-mix(in srgb, var(--link) 50%, transparent); }
-input.switch:checked::after { transform: translateX(20px); background: var(--link); }
+input.switch:checked { background: rgba(var(--sw-track), 0.5); }
+input.switch:checked::after { transform: translateX(16px); background: var(--link); }
 input.switch:focus-visible { outline: 2px solid var(--link); outline-offset: 4px; }
 
 /* ---------- radio list ---------- */

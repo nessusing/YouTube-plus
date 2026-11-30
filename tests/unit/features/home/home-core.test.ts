@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_SETTINGS, withDefaults, type HomeSettings } from '@/core/settings';
+import { autoPerRow, homeCss, perRowFor } from '@/features/home/home-core';
+
+const home = (h: Partial<HomeSettings> = {}): HomeSettings => ({ ...DEFAULT_SETTINGS.home, ...h });
+
+describe('F-26 settings', () => {
+  it('F-26-AC1 the compact home page is off by default', () => {
+    expect(withDefaults(undefined).features.home).toBe(false);
+  });
+
+  it('F-26-AC3 only the thumbnail and its duration by default', () => {
+    const h = withDefaults(undefined).home;
+    expect([h.title, h.channel, h.stats, h.avatar]).toEqual([false, false, false, false]);
+  });
+
+  it('F-26-AC6 per row: auto by default; 3–10 kept, anything else back to auto', () => {
+    expect(withDefaults(undefined).home.perRow).toBe(0);
+    expect(withDefaults({ home: { perRow: 7 } }).home.perRow).toBe(7);
+    for (const bad of [2, 11, 4.5, '5' as never, -1]) expect(withDefaults({ home: { perRow: bad } }).home.perRow).toBe(0);
+  });
+
+  it('F-26-AC7 gap 0–16 px, default 4; rounded corners off by default', () => {
+    const h = withDefaults(undefined).home;
+    expect(h.gap).toBe(4);
+    expect(h.rounded).toBe(false);
+    expect(withDefaults({ home: { gap: 0 } }).home.gap).toBe(0);
+    expect(withDefaults({ home: { gap: 16 } }).home.gap).toBe(16);
+    expect(withDefaults({ home: { gap: 17 } }).home.gap).toBe(4);
+  });
+
+  it('F-26-AC8 keeps the top bar, hides the chips and the side guide by default', () => {
+    const h = withDefaults(undefined).home;
+    expect(h.hideMasthead).toBe(false);
+    expect(h.hideChips).toBe(true);
+    expect(h.hideGuide).toBe(true);
+    expect(withDefaults({ home: { hideGuide: false, hideMasthead: true } }).home).toMatchObject({ hideGuide: false, hideMasthead: true, hideChips: true });
+  });
+});
+
+describe('F-26 grid', () => {
+  it('F-26-AC6 auto: about 320 px a card, 7–8 across a 2560 px window', () => {
+    expect(autoPerRow(2540)).toBeGreaterThanOrEqual(7);
+    expect(autoPerRow(2540)).toBeLessThanOrEqual(8);
+    expect(autoPerRow(1328)).toBe(4);
+    expect(autoPerRow(320)).toBe(1);
+    expect(autoPerRow(0)).toBe(1);
+  });
+
+  it('F-26-AC6 a fixed number wins over the width', () => {
+    expect(perRowFor(home({ perRow: 3 }), 2540)).toBe(3);
+    expect(perRowFor(home({ perRow: 10 }), 800)).toBe(10);
+    expect(perRowFor(home({ perRow: 0 }), 2540)).toBe(autoPerRow(2540));
+  });
+});
+
+describe('F-26 page style', () => {
+  /** Every rule is scoped to the home page while it is shown (F-26-AC2). */
+  const rules = (css: string) => css.split('}').map((r) => r.trim()).filter((r) => r.includes('{'));
+
+  it('F-26-AC2 every rule only applies while the home page is shown', () => {
+    for (const h of [home(), home({ hideMasthead: true, rounded: true, title: true, channel: true, stats: true, avatar: true })]) {
+      for (const r of rules(homeCss(h))) {
+        const sel = r.slice(0, r.indexOf('{'));
+        for (const part of sel.split(',')) expect(part, r).toContain('ytd-browse[page-subtype="home"]:not([hidden])');
+      }
+    }
+  });
+
+  it('F-26-AC3 hides the parts that are off, keeps the ones that are on', () => {
+    const off = homeCss(home());
+    expect(off).toContain('ytLockupMetadataViewModelAvatar');
+    expect(homeCss(home({ avatar: true }))).not.toMatch(/ytLockupMetadataViewModelAvatar[^{]*\{[^}]*display:\s*none/);
+  });
+
+  it('F-26-AC7 the gap and the corners follow the settings', () => {
+    expect(homeCss(home({ gap: 0 }))).toContain('--ytd-rich-grid-item-margin: 0px');
+    expect(homeCss(home({ gap: 12 }))).toContain('--ytd-rich-grid-item-margin: 12px');
+    expect(homeCss(home({ rounded: false }))).toContain('border-radius: 0');
+    expect(homeCss(home({ rounded: true }))).not.toContain('border-radius: 0');
+  });
+
+  it('F-26-AC8 each bar is hidden only when its switch is on', () => {
+    expect(homeCss(home({ hideMasthead: true }))).toContain('#masthead-container');
+    expect(homeCss(home({ hideMasthead: false }))).not.toContain('#masthead-container');
+    expect(homeCss(home({ hideChips: true }))).toContain('ytd-rich-grid-renderer > #header');
+    expect(homeCss(home({ hideChips: false }))).not.toContain('ytd-rich-grid-renderer > #header');
+    expect(homeCss(home({ hideGuide: true }))).toContain('ytd-mini-guide-renderer');
+    expect(homeCss(home({ hideGuide: false }))).not.toContain('ytd-mini-guide-renderer');
+  });
+});

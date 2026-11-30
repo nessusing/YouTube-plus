@@ -4,7 +4,7 @@
 
 import { type DanmakuParams, DEFAULT_PARAMS, paramsWithDefaults } from '@/features/danmaku/params';
 
-export type FeatureId = 'tldr' | 'queue' | 'player' | 'danmaku';
+export type FeatureId = 'tldr' | 'queue' | 'player' | 'danmaku' | 'home';
 
 /** UI language = YouTube's (core/youtube-lang.ts); TL;DR output is in each video's own language. */
 export type Lang = 'en' | 'zh';
@@ -13,7 +13,7 @@ export function detectLang(): Lang {
   const l = typeof navigator !== 'undefined' ? navigator.language : 'en';
   return /^zh\b/i.test(l) ? 'zh' : 'en';
 }
-export const FEATURES: FeatureId[] = ['tldr', 'queue', 'player', 'danmaku'];
+export const FEATURES: FeatureId[] = ['tldr', 'queue', 'player', 'danmaku', 'home'];
 
 export interface PlayerSettings {
   miniControls: boolean;
@@ -90,6 +90,30 @@ export interface WatchSettings {
   /** Add the sidebar's "From <channel>" chip when YouTube has none (F-25). */
   fromChip: boolean;
 }
+/**
+ * The compact home page (F-26). The feature switch is features.home, off by
+ * default (it moves away from YouTube's own look, D-041).
+ */
+export interface HomeSettings {
+  /** Card parts shown under the thumbnail (F-26-AC3); all off by default. */
+  title: boolean;
+  channel: boolean;
+  /** Views and age. */
+  stats: boolean;
+  avatar: boolean;
+  /** Videos per row: 0 = auto (about HOME_AUTO_WIDTH px each), else HOME_PER_ROW_MIN–MAX. */
+  perRow: number;
+  /** Pixels between cards, HOME_GAP_MIN–MAX. */
+  gap: number;
+  rounded: boolean;
+  hideMasthead: boolean;
+  hideGuide: boolean;
+  hideChips: boolean;
+}
+export const HOME_PER_ROW_MIN = 3;
+export const HOME_PER_ROW_MAX = 10;
+export const HOME_GAP_MIN = 0;
+export const HOME_GAP_MAX = 16;
 export const SCROLL_SPEED_MIN = 5;
 export const SCROLL_SPEED_MAX = 300;
 
@@ -105,12 +129,13 @@ export interface Settings {
   notify: NotifySettings;
   danmaku: DanmakuSettings;
   watch: WatchSettings;
+  home: HomeSettings;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   enabled: true,
   lang: 'en',
-  features: { tldr: true, queue: true, player: true, danmaku: false },
+  features: { tldr: true, queue: true, player: true, danmaku: false, home: false },
   player: { miniControls: true, freeDrag: true, stickyPlayer: true, backToTop: true, loopButton: false, miniMinimize: true, pip: true },
   shortcuts: { pip: 'Shift+I' },
   tldr: { titleCheck: true, account: 0, prefetch: true, perHour: 40, perDay: 200, batchSize: 5 },
@@ -118,6 +143,11 @@ export const DEFAULT_SETTINGS: Settings = {
   notify: { position: 'bottom', maxVisible: 3, plainSec: 4, actionSec: 6, errorSec: 8 },
   danmaku: { active: true, placement: 'local', style: 'card', debug: false, params: DEFAULT_PARAMS },
   watch: { autoScroll: true, scrollSpeed: 30, fromChip: true },
+  home: {
+    title: false, channel: false, stats: false, avatar: false,
+    perRow: 0, gap: 4, rounded: false,
+    hideMasthead: false, hideGuide: true, hideChips: true,
+  },
 };
 
 /** A feature runs only when both the master switch and its own switch are on. */
@@ -153,6 +183,20 @@ export function withDefaults(stored: DeepPartial<Settings> | undefined): Setting
       scrollSpeed: validSpeed(s.watch?.scrollSpeed) ? s.watch!.scrollSpeed! : DEFAULT_SETTINGS.watch.scrollSpeed,
       fromChip: s.watch?.fromChip !== false,
     },
+    home: homeWithDefaults(s.home),
+  };
+}
+
+function homeWithDefaults(h: DeepPartial<HomeSettings> | undefined): HomeSettings {
+  const d = DEFAULT_SETTINGS.home;
+  const bool = (k: keyof HomeSettings) => (typeof h?.[k] === 'boolean' ? h[k] as boolean : d[k] as boolean);
+  const int = (v: unknown, ok: (n: number) => boolean, dflt: number) => (typeof v === 'number' && Number.isInteger(v) && ok(v) ? v : dflt);
+  return {
+    title: bool('title'), channel: bool('channel'), stats: bool('stats'), avatar: bool('avatar'),
+    perRow: int(h?.perRow, (n) => n === 0 || (n >= HOME_PER_ROW_MIN && n <= HOME_PER_ROW_MAX), d.perRow),
+    gap: int(h?.gap, (n) => n >= HOME_GAP_MIN && n <= HOME_GAP_MAX, d.gap),
+    rounded: bool('rounded'),
+    hideMasthead: bool('hideMasthead'), hideGuide: bool('hideGuide'), hideChips: bool('hideChips'),
   };
 }
 

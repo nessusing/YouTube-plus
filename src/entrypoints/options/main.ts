@@ -12,7 +12,7 @@ import { getProfile, updateProfile, type Identity } from '@/features/queue/profi
 import type { PlaylistRef } from '@/features/queue/rpc';
 import type { TldrStatus } from '@/features/tldr/service';
 import { clearCategory, DANMAKU_CACHE_PREFIX, formatBytes, getStorageUsage, type StorageCategory } from '@/core/storage-usage';
-import { DEFAULT_SETTINGS, FEATURES, featureOn, getSettings, saveSettings, SCROLL_SPEED_MAX, SCROLL_SPEED_MIN, type NotifySettings, type PlayerSettings, type Settings, DANMAKU_STYLES, type DanmakuStyle } from '@/core/settings';
+import { DEFAULT_SETTINGS, FEATURES, featureOn, getSettings, HOME_GAP_MAX, HOME_GAP_MIN, HOME_PER_ROW_MAX, HOME_PER_ROW_MIN, saveSettings, SCROLL_SPEED_MAX, SCROLL_SPEED_MIN, type FeatureId, type HomeSettings, type NotifySettings, type PlayerSettings, type Settings, DANMAKU_STYLES, type DanmakuStyle } from '@/core/settings';
 import { NOTIFY_PREVIEW, NOTIFY_X_KEY } from '@/core/notify';
 import { missingPlaceholders } from '@/features/danmaku/ai';
 import { CardView } from '@/features/danmaku/card-view';
@@ -104,6 +104,7 @@ const tabs = [
   { id: 'queue', label: t('feature.queue') },
   { id: 'player', label: t('feature.player') },
   { id: 'danmaku', label: t('feature.danmaku') },
+  { id: 'home', label: t('feature.home') },
   { id: 'notify', label: t('opt.tab.notify') },
   { id: 'storage', label: t('opt.tab.storage') },
   { id: 'diag', label: t('opt.tab.diag') },
@@ -163,10 +164,16 @@ group(general, t('opt.enabled'), t('opt.enabledHint'), toggle(t('opt.enabledLabe
 
 const featureList = el('div', { className: 'stack' });
 for (const f of FEATURES) {
-  featureList.append(toggle(t(`feature.${f}` as MsgKey), settings.features[f],
+  const sw = toggle(t(`feature.${f}` as MsgKey), settings.features[f],
     (v) => update((s) => { s.features[f] = v; }).then(() => renderTldr()),
-    t(`opt.featureDesc.${f}` as MsgKey)));
+    t(`opt.featureDesc.${f}` as MsgKey));
+  sw.querySelector('input')!.dataset.feature = f;
+  featureList.append(sw);
 }
+// A feature switch can also sit on its own tab (F-26-AC1): keep the copies in step.
+onChange.push(() => {
+  for (const i of document.querySelectorAll<HTMLInputElement>('input[data-feature]')) i.checked = settings.features[i.dataset.feature as FeatureId];
+});
 group(general, t('opt.features'), t('opt.featuresHint'), featureList);
 function syncFeatureList() {
   featureList.classList.toggle('off', !settings.enabled);
@@ -627,6 +634,47 @@ group(player, t('opt.player.sub'), undefined, playerList, el('div', { className:
     inline(el('span', { className: 'muted', textContent: t('opt.watch.speed') }), speed, el('span', { className: 'muted', textContent: t('opt.watch.speedUnit') })));
   const fromChip = toggle(t('opt.watch.fromChip'), settings.watch.fromChip, (v) => void update((s) => { s.watch.fromChip = v; }), t('opt.watch.fromChipDesc'));
   group(player, t('opt.watch.group'), undefined, el('div', { className: 'stack' }, el('div', { className: 'option' }, sw, body), fromChip));
+}
+
+// ---------- compact home page (F-26) ----------
+
+const homeTab = sections.get('home')!;
+pageHead(homeTab, t('feature.home'), t('opt.home.title'), t('opt.home.sub'));
+{
+  // F-26-AC1: the feature switch itself, also in the General tab's list.
+  const parts: HTMLElement[] = [];
+  const syncOn = () => { for (const p of parts) p.classList.toggle('dim', !featureOn(settings, 'home')); };
+  const on = toggle(t('opt.home.enable'), settings.features.home, (v) => void update((s) => { s.features.home = v; }), t('opt.home.enableDesc'));
+  on.querySelector('input')!.dataset.feature = 'home';
+  onChange.push(syncOn);
+  group(homeTab, t('opt.home.enable'), undefined, on);
+
+  const sw = (k: keyof HomeSettings & ('title' | 'channel' | 'stats' | 'avatar' | 'rounded' | 'hideMasthead' | 'hideGuide' | 'hideChips'), label: MsgKey, desc?: MsgKey) =>
+    toggle(t(label), settings.home[k], (v) => void update((s) => { s.home[k] = v; }), desc && t(desc));
+
+  parts.push(group(homeTab, t('opt.home.cards'), t('opt.home.cardsHint'), el('div', { className: 'stack' },
+    sw('title', 'opt.home.showTitle'), sw('channel', 'opt.home.showChannel'), sw('stats', 'opt.home.showStats'), sw('avatar', 'opt.home.showAvatar'))));
+
+  const perRow = el('select', { className: 'field' });
+  perRow.setAttribute('aria-label', t('opt.home.perRow'));
+  perRow.append(el('option', { value: '0', textContent: t('opt.home.perRowAuto') }));
+  for (let n = HOME_PER_ROW_MIN; n <= HOME_PER_ROW_MAX; n++) perRow.append(el('option', { value: String(n), textContent: String(n) }));
+  perRow.value = String(settings.home.perRow);
+  perRow.addEventListener('change', () => void update((s) => { s.home.perRow = Number(perRow.value); }));
+  const gap = numberInput(() => settings.home.gap, (s, v) => { s.home.gap = v; }, HOME_GAP_MIN, HOME_GAP_MAX);
+  gap.setAttribute('aria-label', t('opt.home.gap'));
+  parts.push(group(homeTab, t('opt.home.grid'), undefined,
+    row(t('opt.home.perRow'), inline(perRow)),
+    row(t('opt.home.gap'), inline(gap, el('span', { className: 'muted', textContent: t('opt.home.gapUnit') }))),
+    el('div', { className: 'row' }, el('div', {}), el('div', { className: 'row-body' }, sw('rounded', 'opt.home.rounded')))));
+
+  parts.push(group(homeTab, t('opt.home.bars'), undefined, el('div', { className: 'stack' },
+    sw('hideMasthead', 'opt.home.hideMasthead', 'opt.home.hideMastheadDesc'),
+    sw('hideGuide', 'opt.home.hideGuide', 'opt.home.hideGuideDesc'),
+    sw('hideChips', 'opt.home.hideChips'))));
+
+  parts.push(group(homeTab, t('opt.home.preview'), t('opt.home.previewDesc')));
+  syncOn();
 }
 
 // ---------- comment danmaku (F-12) ----------

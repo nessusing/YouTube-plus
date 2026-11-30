@@ -8,7 +8,7 @@ describe('withDefaults', () => {
 
   it('F-01-AC1 keeps stored values and fills in new keys', () => {
     const s = withDefaults({ features: { queue: false }, player: { backToTop: false } });
-    expect(s.features).toEqual({ tldr: true, queue: false, player: true, danmaku: false });
+    expect(s.features).toEqual({ tldr: true, queue: false, player: true, danmaku: false, home: false });
     expect(s.player.backToTop).toBe(false);
     expect(s.player.miniControls).toBe(true);
   });

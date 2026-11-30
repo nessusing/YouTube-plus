@@ -649,7 +649,7 @@ pageHead(homeTab, t('feature.home'), t('opt.home.title'), t('opt.home.sub'));
   onChange.push(syncOn);
   group(homeTab, t('opt.home.enable'), undefined, on);
 
-  const sw = (k: keyof HomeSettings & ('title' | 'channel' | 'stats' | 'avatar' | 'rounded' | 'hideMasthead' | 'hideGuide' | 'hideChips'), label: MsgKey, desc?: MsgKey) =>
+  const sw = (k: keyof HomeSettings & ('title' | 'channel' | 'stats' | 'avatar' | 'rounded' | 'hideMasthead' | 'hideGuide' | 'hideChips' | 'shorts' | 'sound'), label: MsgKey, desc?: MsgKey) =>
     toggle(t(label), settings.home[k], (v) => void update((s) => { s.home[k] = v; }), desc && t(desc));
 
   parts.push(group(homeTab, t('opt.home.cards'), t('opt.home.cardsHint'), el('div', { className: 'stack' },
@@ -663,17 +663,22 @@ pageHead(homeTab, t('feature.home'), t('opt.home.title'), t('opt.home.sub'));
   perRow.addEventListener('change', () => void update((s) => { s.home.perRow = Number(perRow.value); }));
   const gap = numberInput(() => settings.home.gap, (s, v) => { s.home.gap = v; }, HOME_GAP_MIN, HOME_GAP_MAX);
   gap.setAttribute('aria-label', t('opt.home.gap'));
+  const rowGap = numberInput(() => settings.home.rowGap, (s, v) => { s.home.rowGap = v; }, HOME_GAP_MIN, HOME_GAP_MAX);
+  rowGap.setAttribute('aria-label', t('opt.home.rowGap'));
   parts.push(group(homeTab, t('opt.home.grid'), undefined,
     row(t('opt.home.perRow'), inline(perRow)),
     row(t('opt.home.gap'), inline(gap, el('span', { className: 'muted', textContent: t('opt.home.gapUnit') }))),
+    row(t('opt.home.rowGap'), inline(rowGap, el('span', { className: 'muted', textContent: t('opt.home.gapUnit') }))),
     el('div', { className: 'row' }, el('div', {}), el('div', { className: 'row-body' }, sw('rounded', 'opt.home.rounded')))));
 
   parts.push(group(homeTab, t('opt.home.bars'), undefined, el('div', { className: 'stack' },
     sw('hideMasthead', 'opt.home.hideMasthead', 'opt.home.hideMastheadDesc'),
     sw('hideGuide', 'opt.home.hideGuide', 'opt.home.hideGuideDesc'),
-    sw('hideChips', 'opt.home.hideChips'))));
+    sw('hideChips', 'opt.home.hideChips'),
+    sw('shorts', 'opt.home.shorts', 'opt.home.shortsDesc'))));
 
-  parts.push(group(homeTab, t('opt.home.preview'), t('opt.home.previewDesc')));
+  parts.push(group(homeTab, t('opt.home.preview'), t('opt.home.previewDesc'),
+    sw('sound', 'opt.home.sound', 'opt.home.soundDesc')));
   syncOn();
 }
 

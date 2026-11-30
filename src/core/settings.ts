@@ -103,12 +103,18 @@ export interface HomeSettings {
   avatar: boolean;
   /** Videos per row: 0 = auto (about HOME_AUTO_WIDTH px each), else HOME_PER_ROW_MIN–MAX. */
   perRow: number;
-  /** Pixels between cards, HOME_GAP_MIN–MAX. */
+  /** Pixels between cards in a row, HOME_GAP_MIN–MAX. */
   gap: number;
+  /** Pixels between rows, HOME_GAP_MIN–MAX (D-043). */
+  rowGap: number;
   rounded: boolean;
   hideMasthead: boolean;
   hideGuide: boolean;
   hideChips: boolean;
+  /** The Shorts section; shown at twice the videos per row (F-26-AC14, D-043). */
+  shorts: boolean;
+  /** Hover previews turn their sound on (F-26-AC10, D-043). */
+  sound: boolean;
 }
 export const HOME_PER_ROW_MIN = 3;
 export const HOME_PER_ROW_MAX = 10;
@@ -145,8 +151,9 @@ export const DEFAULT_SETTINGS: Settings = {
   watch: { autoScroll: true, scrollSpeed: 30, fromChip: true },
   home: {
     title: false, channel: false, stats: false, avatar: false,
-    perRow: 0, gap: 4, rounded: false,
+    perRow: 0, gap: 4, rowGap: 4, rounded: false,
     hideMasthead: false, hideGuide: true, hideChips: true,
+    shorts: false, sound: false,
   },
 };
 
@@ -195,8 +202,10 @@ function homeWithDefaults(h: DeepPartial<HomeSettings> | undefined): HomeSetting
     title: bool('title'), channel: bool('channel'), stats: bool('stats'), avatar: bool('avatar'),
     perRow: int(h?.perRow, (n) => n === 0 || (n >= HOME_PER_ROW_MIN && n <= HOME_PER_ROW_MAX), d.perRow),
     gap: int(h?.gap, (n) => n >= HOME_GAP_MIN && n <= HOME_GAP_MAX, d.gap),
+    rowGap: int(h?.rowGap, (n) => n >= HOME_GAP_MIN && n <= HOME_GAP_MAX, d.rowGap),
     rounded: bool('rounded'),
     hideMasthead: bool('hideMasthead'), hideGuide: bool('hideGuide'), hideChips: bool('hideChips'),
+    shorts: bool('shorts'), sound: bool('sound'),
   };
 }
 

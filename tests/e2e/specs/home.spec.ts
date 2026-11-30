@@ -9,8 +9,9 @@ import { panelData, serviceWorker, storageGet, storageSet } from '../support/yt'
 type Stored = { features?: Record<string, boolean>; home?: Record<string, unknown>; tldr?: Record<string, unknown> };
 type Home = Partial<{
   title: boolean; channel: boolean; stats: boolean; avatar: boolean;
-  perRow: number; gap: number; rounded: boolean;
+  perRow: number; gap: number; rowGap: number; rounded: boolean;
   hideMasthead: boolean; hideGuide: boolean; hideChips: boolean;
+  shorts: boolean; sound: boolean;
 }>;
 
 async function setHome(ctx: BrowserContext, on: boolean, home: Home = {}): Promise<void> {
@@ -248,7 +249,7 @@ test.describe('F-26 compact home page', () => {
     }
   });
 
-  test('F-26-AC7 the gap between cards follows the setting (default 4 px); square corners unless turned on', async ({ page, open, ctx, account }) => {
+  test('F-26-AC7 the gaps across and between rows follow their settings (default 4 px each); square corners unless turned on', async ({ page, open, ctx, account }) => {
     void account;
     await setHome(ctx, true);
     await openHome(page, open);
@@ -264,11 +265,13 @@ test.describe('F-26 compact home page', () => {
       .map((e) => parseFloat(getComputedStyle(e).borderTopLeftRadius))));
     await expect.poll(gaps).toEqual([4, 4]);
     expect(await radius()).toBe(0);
-    await setHome(ctx, true, { gap: 0, rounded: true });
+    await setHome(ctx, true, { gap: 0, rowGap: 0, rounded: true });
     await expect.poll(gaps).toEqual([0, 0]);
     await expect.poll(radius).toBeGreaterThan(0);
     await setHome(ctx, true, { gap: 16 });
-    await expect.poll(gaps).toEqual([16, 16]);
+    await expect.poll(gaps).toEqual([16, 4]);
+    await setHome(ctx, true, { gap: 2, rowGap: 12 });
+    await expect.poll(gaps).toEqual([2, 12]);
   });
 
   test('F-26-AC8 by default the top bar stays, the chips and the guide (narrow strip too) go; each has its switch; Esc puts the pulled-out guide away', async ({ page, open, ctx, account }) => {
@@ -306,9 +309,9 @@ test.describe('F-26 compact home page', () => {
     expect((await box(thumbOf(items(page).first()))).y).toBeGreaterThanOrEqual(c.y + c.height - 1);
   });
 
-  test('F-26-AC9 nothing goes missing: Shorts and other sections keep their own rows, and scrolling loads more', async ({ page, open, ctx, account }) => {
+  test('F-26-AC9 F-26-AC14 nothing goes missing: sections keep their own rows, and scrolling loads more', async ({ page, open, ctx, account }) => {
     void account;
-    await setHome(ctx, true);
+    await setHome(ctx, true, { shorts: true }); // the sections there usually are Shorts
     await openHome(page, open);
     const sections = page.locator(`${HOME} ytd-rich-grid-renderer > #contents > ytd-rich-section-renderer`);
     await expect(sections.first()).toBeAttached({ timeout: 20_000 });
@@ -324,14 +327,23 @@ test.describe('F-26 compact home page', () => {
     }, { timeout: 30_000 }).toBeGreaterThan(before);
   });
 
-  test('F-26-AC10 hovering plays YouTube\'s preview with its own controls and the sound on; moving away stops it', async ({ page, open, ctx, account }) => {
+  test('F-26-AC10 hovering plays YouTube\'s preview with its own controls, muted by default and with sound when turned on; moving away stops it', async ({ page, open, ctx, account }) => {
     void account;
     await setHome(ctx, true);
     await openHome(page, open);
     await away(page);
     await hoverPlay(page, videos(page).first());
-    await expect.poll(async () => (await preview(page)).muted).toBe(false);
     await expect(page.locator('#video-preview .ytmMuteButtonButton')).toBeVisible();
+    for (let i = 0; i < 6; i++) {
+      expect((await preview(page)).muted).toBe(true);
+      await page.waitForTimeout(500);
+    }
+    await away(page);
+    await expect.poll(async () => (await preview(page)).state).not.toBe(1);
+
+    await setHome(ctx, true, { sound: true });
+    await hoverPlay(page, videos(page).nth(1));
+    await expect.poll(async () => (await preview(page)).muted).toBe(false);
     await away(page);
     await expect.poll(async () => (await preview(page)).state).not.toBe(1);
   });
@@ -359,7 +371,7 @@ test.describe('F-26 compact home page', () => {
 
   test('F-26-AC13 muted in the preview: later previews in this tab stay muted', async ({ page, open, ctx, account }) => {
     void account;
-    await setHome(ctx, true);
+    await setHome(ctx, true, { sound: true });
     await openHome(page, open);
     await away(page);
     await hoverPlay(page, videos(page).nth(0));
@@ -372,5 +384,36 @@ test.describe('F-26 compact home page', () => {
       expect((await preview(page)).muted).toBe(true);
       await page.waitForTimeout(500);
     }
+  });
+
+  test('F-26-AC14 Shorts hidden by default; shown at twice the videos per row, trimmed like the videos', async ({ page, open, ctx, account }) => {
+    void account;
+    await setHome(ctx, true);
+    await openHome(page, open);
+    const shelf = page.locator(`${HOME} ytd-rich-shelf-renderer[is-shorts]`);
+    await page.mouse.wheel(0, 2000);
+    await page.waitForTimeout(1500);
+    expect(await shelf.filter({ visible: true }).count()).toBe(0);
+
+    await setHome(ctx, true, { shorts: true });
+    await expect(shelf.first()).toBeAttached({ timeout: 20_000 });
+    await shelf.first().scrollIntoViewIfNeeded();
+    await expect(shelf.first()).toBeVisible();
+    const short = shelf.first().locator('ytd-rich-item-renderer').first();
+    const title = short.locator('.shortsLockupViewModelHostOutsideMetadataTitle');
+    const views = short.locator('.shortsLockupViewModelHostOutsideMetadataSubhead');
+    await expect.poll(async () => {
+      const v = (await box(items(page).first())).width;
+      const sh = (await box(short)).width;
+      return Math.abs(sh - (v - 4) / 2) <= 3; // twice per row (4 px gap)
+    }).toBe(true);
+    await expect(title).toBeHidden();
+    await expect(views).toBeHidden();
+    const radius = await short.locator('yt-thumbnail-view-model').evaluate((e) => parseFloat(getComputedStyle(e.closest('.shortsLockupViewModelHostThumbnailParentContainer') ?? e).borderTopLeftRadius));
+    expect(radius).toBe(0);
+
+    await setHome(ctx, true, { shorts: true, title: true, stats: true });
+    await expect(title).toBeVisible();
+    await expect(views).toBeVisible();
   });
 });

@@ -29,9 +29,9 @@ class FakePlayer implements PreviewPlayer {
   play() { this.calls.push('play'); this.isPlaying = true; }
 }
 
-function keeper(muted = false, canSound = () => true) {
+function keeper(muted = false, canSound = () => true, sound = () => true) {
   const store = { v: muted };
-  const k = new PreviewKeeper({ userMuted: () => store.v, setUserMuted: (v) => { store.v = v; }, canSound });
+  const k = new PreviewKeeper({ userMuted: () => store.v, setUserMuted: (v) => { store.v = v; }, canSound, wantSound: sound });
   return { k, store };
 }
 const AFTER = SOUND_CHECK_MS + 1;
@@ -43,6 +43,31 @@ describe('PreviewKeeper (F-26)', () => {
     k.tick(p, 0);
     expect(p.calls).toContain('unMute');
     expect(p.isMuted).toBe(false);
+  });
+
+  it('F-26-AC10 sound on hover switched off: the preview stays muted as YouTube plays it', () => {
+    let on = false;
+    const { k } = keeper(false, () => true, () => on);
+    const p = new FakePlayer();
+    for (let t = 0; t < 3000; t += 250) k.tick(p, t);
+    expect(p.calls).toEqual([]);
+    expect(p.isMuted).toBe(true);
+    on = true;
+    k.tick(p, 3000);
+    expect(p.calls).toEqual(['unMute']);
+  });
+
+  it('F-26-AC12 sound off still picks up where it was', () => {
+    const { k } = keeper(false, () => true, () => false);
+    const p = new FakePlayer();
+    for (let t = 0; t <= 10; t++) { p.t = t; k.tick(p, t * 1000); }
+    p.vid = 'b';
+    p.t = 1;
+    k.tick(p, 11_000);
+    p.vid = 'a';
+    p.t = 0.2;
+    k.tick(p, 12_000);
+    expect(p.calls).toEqual(['seek:10']);
   });
 
   it('F-26-AC10 leaves a preview that already has sound alone', () => {

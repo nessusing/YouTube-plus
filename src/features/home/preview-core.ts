@@ -1,7 +1,8 @@
 // F-26-AC10–AC13: what we do to YouTube's own hover-preview player on the
 // home page. Pure: home-main.ts feeds it the player every tick.
-// - Sound on when a preview starts muted, unless the user muted a preview in
-//   this tab (AC13) or the browser will not play sound (AC10).
+// - Sound on when a preview starts muted, if the "sound on hover" setting is
+//   on (D-043), unless the user muted a preview in this tab (AC13) or the
+//   browser will not play sound (AC10).
 // - Each video's position is remembered in memory, so coming back to a video
 //   picks up there; a reload forgets (AC12). YouTube itself starts over.
 // - Nothing happens while no preview plays, so with YouTube's "Playback in
@@ -29,6 +30,8 @@ export interface PreviewStore {
   setUserMuted(v: boolean): void;
   /** The browser may play sound now (the user clicked or typed on the page). */
   canSound?: () => boolean;
+  /** The "sound on hover" setting (D-043); off: YouTube's own muted preview. */
+  wantSound?: () => boolean;
 }
 
 /**
@@ -106,7 +109,7 @@ export class PreviewKeeper {
     if (was !== undefined && t < RESTART_S && was - t > RESUME_GAP_S) p.seek(was);
     else this.pos.set(vid, t);
 
-    if (this.soundAt === undefined && p.muted() && !this.blocked && !this.store.userMuted() && (this.store.canSound?.() ?? true)) {
+    if (this.soundAt === undefined && (this.store.wantSound?.() ?? true) && p.muted() && !this.blocked && !this.store.userMuted() && (this.store.canSound?.() ?? true)) {
       p.unMute();
       this.soundAt = now;
     }

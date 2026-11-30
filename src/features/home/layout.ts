@@ -4,7 +4,7 @@
 
 import { injectStyle } from '@/core/dom';
 import type { HomeSettings } from '@/core/settings';
-import { HOME_ATTR, HOME_GUIDE_ATTR, HOME_HOVER_ATTR, HOME_SHOWN, homeCss, HOVER_TAG, PER_ROW_VAR, perRowFor } from './home-core';
+import { HOME_ATTR, HOME_GUIDE_ATTR, HOME_SOUND_ATTR, HOME_HOVER_ATTR, HOME_SHOWN, homeCss, HOVER_TAG, PER_ROW_VAR, perRowFor } from './home-core';
 
 const STYLE_ID = 'ytpp-home';
 const GRID = `${HOME_SHOWN} ytd-rich-grid-renderer`;
@@ -141,6 +141,7 @@ export function homeLayout(): HomeLayout {
         removeStyle = undefined;
         html.removeAttribute(HOME_ATTR);
         html.removeAttribute(HOME_GUIDE_ATTR);
+        html.removeAttribute(HOME_SOUND_ATTR);
         html.style.removeProperty(PER_ROW_VAR);
         domObs.disconnect();
         sizeObs.disconnect();
@@ -157,6 +158,7 @@ export function homeLayout(): HomeLayout {
       removeStyle = injectStyle(STYLE_ID, homeCss(s));
       html.setAttribute(HOME_ATTR, '');
       html.toggleAttribute(HOME_GUIDE_ATTR, s.hideGuide);
+      html.toggleAttribute(HOME_SOUND_ATTR, s.sound);
       if (first) {
         document.addEventListener('mouseover', onOver, true);
         document.addEventListener('yt-navigate-finish', onNavigate);

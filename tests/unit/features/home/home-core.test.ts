@@ -20,6 +20,23 @@ describe('F-26 settings', () => {
     for (const bad of [2, 11, 4.5, '5' as never, -1]) expect(withDefaults({ home: { perRow: bad } }).home.perRow).toBe(0);
   });
 
+  it('F-26-AC7 row gap 0–16 px of its own, default 4', () => {
+    expect(withDefaults(undefined).home.rowGap).toBe(4);
+    expect(withDefaults({ home: { rowGap: 0 } }).home.rowGap).toBe(0);
+    expect(withDefaults({ home: { rowGap: 16, gap: 2 } }).home).toMatchObject({ rowGap: 16, gap: 2 });
+    expect(withDefaults({ home: { rowGap: 20 } }).home.rowGap).toBe(4);
+  });
+
+  it('F-26-AC10 sound on hover is off by default', () => {
+    expect(withDefaults(undefined).home.sound).toBe(false);
+    expect(withDefaults({ home: { sound: true } }).home.sound).toBe(true);
+  });
+
+  it('F-26-AC14 Shorts hidden by default', () => {
+    expect(withDefaults(undefined).home.shorts).toBe(false);
+    expect(withDefaults({ home: { shorts: true } }).home.shorts).toBe(true);
+  });
+
   it('F-26-AC7 gap 0–16 px, default 4; rounded corners off by default', () => {
     const h = withDefaults(undefined).home;
     expect(h.gap).toBe(4);
@@ -76,8 +93,28 @@ describe('F-26 page style', () => {
   it('F-26-AC7 the gap and the corners follow the settings', () => {
     expect(homeCss(home({ gap: 0 }))).toContain('--ytd-rich-grid-item-margin: 0px');
     expect(homeCss(home({ gap: 12 }))).toContain('--ytd-rich-grid-item-margin: 12px');
+    expect(homeCss(home({ gap: 12, rowGap: 3 }))).toContain('--ytd-rich-grid-row-margin: 3px');
     expect(homeCss(home({ rounded: false }))).toContain('border-radius: 0');
     expect(homeCss(home({ rounded: true }))).not.toContain('border-radius: 0');
+  });
+
+  it('F-26-AC14 Shorts: hidden unless turned on; shown at twice the videos per row', () => {
+    const hide = /ytd-rich-section-renderer:has\(ytd-rich-shelf-renderer\[is-shorts\]\)[^{]*\{[^}]*display:\s*none/;
+    expect(homeCss(home())).toMatch(hide);
+    const on = homeCss(home({ shorts: true }));
+    expect(on).not.toMatch(hide);
+    expect(on).toContain('--ytd-rich-grid-slim-items-per-row: calc(var(--ytpp-home-per-row, 4) * 2)');
+  });
+
+  it('F-26-AC14 shown Shorts follow the card switches and the corners', () => {
+    const off = homeCss(home({ shorts: true }));
+    expect(off).toMatch(/shortsLockupViewModelHostOutsideMetadataTitle[^{]*\{[^}]*display:\s*none/);
+    expect(off).toMatch(/shortsLockupViewModelHostOutsideMetadataSubhead[^{]*\{[^}]*display:\s*none/);
+    expect(off).toMatch(/shortsLockupViewModelHostThumbnailParentContainer[^{]*\{[^}]*border-radius: 0/);
+    const on = homeCss(home({ shorts: true, title: true, stats: true, rounded: true }));
+    expect(on).not.toMatch(/shortsLockupViewModelHostOutsideMetadataTitle[^{]*\{[^}]*display:\s*none/);
+    expect(on).not.toMatch(/shortsLockupViewModelHostOutsideMetadataSubhead[^{]*\{[^}]*display:\s*none/);
+    expect(on).not.toContain('border-radius: 0');
   });
 
   it('F-26-AC8 each bar is hidden only when its switch is on', () => {

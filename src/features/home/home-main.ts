@@ -3,7 +3,7 @@
 // Acts only while the isolated side sets html[data-ytpp-home] and the home
 // page is shown, so every other page keeps YouTube's own behaviour (AC2).
 
-import { HOME_ATTR, HOME_GUIDE_ATTR, HOME_SHOWN } from './home-core';
+import { HOME_ATTR, HOME_GUIDE_ATTR, HOME_SHOWN, HOME_SOUND_ATTR } from './home-core';
 import { PreviewKeeper, type PreviewPlayer } from './preview-core';
 
 const TICK_MS = 250;
@@ -70,6 +70,7 @@ function startPreview(): void {
     userMuted: muted.get,
     setUserMuted: muted.set,
     canSound: () => navigator.userActivation?.hasBeenActive ?? true,
+    wantSound: () => html.hasAttribute(HOME_SOUND_ATTR),
   });
   setInterval(() => {
     if (!homeShown()) return;

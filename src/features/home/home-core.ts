@@ -8,6 +8,8 @@ import type { HomeSettings } from '@/core/settings';
 export const HOME_AUTO_WIDTH = 320;
 /** On <html> while the feature is on; the page script acts only then. */
 export const HOME_ATTR = 'data-ytpp-home';
+/** On <html> while hover previews are to have sound (F-26-AC10, D-043). */
+export const HOME_SOUND_ATTR = 'data-ytpp-home-sound';
 /** On <html> while the side guide is to be hidden on the home page (F-26-AC8). */
 export const HOME_GUIDE_ATTR = 'data-ytpp-home-guide';
 /** On the card the mouse is over, kept while it is over YouTube's preview (F-26-AC4). */
@@ -41,23 +43,24 @@ const OVERLAY_INSET_PX = 4;
 
 export function homeCss(s: HomeSettings): string {
   const g = s.gap;
+  const rg = s.rowGap;
   const out: string[] = [];
 
-  // Grid (F-26-AC6, AC7, AC9): our count and gap; Shorts and other sections keep their own rows.
+  // Grid (F-26-AC6, AC7, AC9): our count and gaps; sections keep their own rows.
   out.push(`${GRID} {
   --ytd-rich-grid-items-per-row: var(${PER_ROW_VAR}, 4) !important;
   --ytd-rich-grid-item-margin: ${g}px !important;
-  --ytd-rich-grid-row-margin: ${g}px !important;
-  --ytd-rich-grid-shelf-margin: ${Math.max(g, 8)}px !important;
+  --ytd-rich-grid-row-margin: ${rg}px !important;
+  --ytd-rich-grid-shelf-margin: ${Math.max(rg, 8)}px !important;
 }`);
   out.push(`${GRID} > #contents {
   width: calc(100% - ${g}px) !important;
   max-width: none !important;
   margin-left: ${g / 2}px !important;
   margin-right: ${g / 2}px !important;
-  padding-top: ${g}px !important;
+  padding-top: ${rg}px !important;
 }`);
-  out.push(`${ITEM}[rendered-from-rich-grid] { width: calc(100% / var(${PER_ROW_VAR}, 4) - ${g}px) !important; min-width: 0 !important; max-width: none !important; }`);
+  out.push(`${ITEM}[rendered-from-rich-grid] { width: calc(100% / var(${PER_ROW_VAR}, 4) - ${g}px) !important; min-width: 0 !important; max-width: none !important; margin-bottom: ${rg}px !important; }`);
   // YouTube's grey hover box spills 12 px around the card: it would cover the neighbours.
   out.push(`${ITEM} yt-lockup-view-model yt-touch-feedback-shape { display: none !important; }`);
   out.push(`${GRID} ytd-rich-section-renderer { margin-top: 0 !important; margin-bottom: 0 !important; }`);
@@ -124,6 +127,42 @@ export function homeCss(s: HomeSettings): string {
 }`);
     out.push(`${OVERLAY} button:hover { background: rgba(0, 0, 0, 0.8); }`);
     out.push(`${OVERLAY} button svg { width: 24px; height: 24px; fill: currentColor; }`);
+  }
+
+  // Shorts (F-26-AC14, D-043): hidden, or twice the videos per row, cards
+  // trimmed like the videos. Single Shorts mixed into the grid go with the section.
+  const SHELF = `${GRID} ytd-rich-shelf-renderer[is-shorts]`;
+  const SHORT = `${GRID} ytm-shorts-lockup-view-model`;
+  if (!s.shorts) {
+    out.push(`${GRID} > #contents > ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts]), ${SHELF}, ${GRID} > #contents > ytd-rich-item-renderer:has(ytm-shorts-lockup-view-model) { display: none !important; }`);
+  } else {
+    out.push(`${SHELF} {
+  --ytd-rich-grid-slim-items-per-row: calc(var(${PER_ROW_VAR}, 4) * 2) !important;
+  --ytd-rich-grid-items-per-row: calc(var(${PER_ROW_VAR}, 4) * 2) !important;
+}`);
+    out.push(`${SHELF} ytd-rich-item-renderer {
+  width: calc(100% / (var(${PER_ROW_VAR}, 4) * 2) - ${g}px) !important;
+  min-width: 0 !important; max-width: none !important;
+  margin: 0 ${g / 2}px ${rg}px !important;
+}`);
+    out.push(`${SHELF} yt-interaction { display: none !important; }`);
+    if (!s.title) out.push(`${SHORT} .shortsLockupViewModelHostOutsideMetadataTitle { display: none !important; }`);
+    if (!s.stats) out.push(`${SHORT} .shortsLockupViewModelHostOutsideMetadataSubhead { display: none !important; }`);
+    if (!s.title && !s.stats) {
+      // Nothing under the thumbnail: its ⋮ goes over the top right, on hover.
+      out.push(`${SHORT} { position: relative !important; }`);
+      out.push(`${SHORT} .shortsLockupViewModelHostOutsideMetadata {
+  position: absolute !important;
+  top: ${OVERLAY_INSET_PX}px; right: ${OVERLAY_INSET_PX}px;
+  margin: 0 !important; padding: 0 !important;
+  opacity: 0;
+  transition: opacity 150ms;
+}`);
+      out.push(`${SHORT} .shortsLockupViewModelHostOutsideMetadataMenu { border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #fff; }`);
+      out.push(`${SHORT} .shortsLockupViewModelHostOutsideMetadataMenu button { color: #fff !important; }`);
+      out.push(`${SHORT}:hover .shortsLockupViewModelHostOutsideMetadata { opacity: 1; }`);
+    }
+    if (!s.rounded) out.push(`${SHORT} .shortsLockupViewModelHostThumbnailParentContainer, ${SHORT} yt-thumbnail-view-model, ${SHORT} .ytThumbnailViewModelImage { border-radius: 0 !important; }`);
   }
 
   // Corners (F-26-AC7): the thumbnail and YouTube's preview over it.

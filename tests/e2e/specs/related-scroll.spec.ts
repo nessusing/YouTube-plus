@@ -78,6 +78,19 @@ test.describe('F-24 recommendations auto-scroll', () => {
     expect(after.y).toBeCloseTo(sec.y, -1);
   });
 
+  test('F-24-AC1 the pinned chips have the page\'s background, in the light and the dark theme', async ({ page, open }) => {
+    await watch(page, open);
+    const bgs = () => page.evaluate((sel) => ({
+      header: getComputedStyle(document.querySelector(`${sel} ytd-item-section-renderer > #header`)!).backgroundColor,
+      page: getComputedStyle(document.querySelector('ytd-app')!).backgroundColor,
+    }), BOX);
+    const light = await bgs();
+    expect(light.header).toBe(light.page);
+    const wasDark = await page.evaluate(() => document.documentElement.hasAttribute('dark'));
+    await page.evaluate((on) => document.documentElement.toggleAttribute('dark', on), !wasDark);
+    await expect.poll(async () => { const b = await bgs(); return b.header === b.page && b.page !== light.page; }).toBe(true);
+  });
+
   test('F-24-AC2 moves up at about 30 px a second by default', async ({ page, open }) => {
     await watch(page, open);
     const d = await moved(page, 3000);

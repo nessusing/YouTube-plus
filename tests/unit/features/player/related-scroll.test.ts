@@ -87,14 +87,19 @@ describe('ScrollPlan (F-24)', () => {
   });
 });
 
-describe('watch settings (F-24)', () => {
+describe('watch settings (F-24, F-25)', () => {
+  it('F-25-AC7 the From chip is on by default and can be turned off', () => {
+    expect(DEFAULT_SETTINGS.watch.fromChip).toBe(true);
+    expect(withDefaults({ watch: { fromChip: false } }).watch.fromChip).toBe(false);
+  });
+
   it('F-24-AC2 auto-scroll is on at 30 px/s by default', () => {
-    expect(DEFAULT_SETTINGS.watch).toEqual({ autoScroll: true, scrollSpeed: 30 });
-    expect(withDefaults(undefined).watch).toEqual({ autoScroll: true, scrollSpeed: 30 });
+    expect(DEFAULT_SETTINGS.watch).toEqual({ autoScroll: true, scrollSpeed: 30, fromChip: true });
+    expect(withDefaults(undefined).watch).toEqual({ autoScroll: true, scrollSpeed: 30, fromChip: true });
   });
 
   it('F-24-AC2 keeps stored values and drops bad speeds', () => {
-    expect(withDefaults({ watch: { autoScroll: false, scrollSpeed: 80 } }).watch).toEqual({ autoScroll: false, scrollSpeed: 80 });
+    expect(withDefaults({ watch: { autoScroll: false, scrollSpeed: 80 } }).watch).toEqual({ autoScroll: false, scrollSpeed: 80, fromChip: true });
     expect(withDefaults({ watch: { scrollSpeed: 0 } }).watch.scrollSpeed).toBe(30);
     expect(withDefaults({ watch: { scrollSpeed: 'x' as never } }).watch.scrollSpeed).toBe(30);
   });

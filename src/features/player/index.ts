@@ -15,12 +15,18 @@ import { floatPlayer } from './float';
 import { pip as pipPart } from './pip';
 import { relatedScroll } from './related-scroll';
 import { SEL } from './selectors';
+import { notify } from '@/core/notify';
+import { FROM_ALL_ATTR, FROM_FAILED_EVENT, FROM_LABEL_ATTR } from './consts';
 
 import { PLAYER_PAGE_CHECKS } from './consts';
 
 export async function startPlayer(): Promise<void> {
   // The back-to-top label is baked in when the button is built: rebuild it.
   await initLang(() => {
+    if (document.documentElement.hasAttribute(FROM_LABEL_ATTR)) {
+      document.documentElement.setAttribute(FROM_LABEL_ATTR, t('related.from'));
+      document.documentElement.setAttribute(FROM_ALL_ATTR, t('related.all'));
+    }
     loop.relabel();
     minimize.relabel();
     float.relabel();
@@ -51,6 +57,15 @@ export async function startPlayer(): Promise<void> {
 
   const apply = (s: Settings) => {
     pip.setShortcut(s.shortcuts.pip);
+    // F-25: the page side adds the "From <channel>" chip while these are set.
+    const html = document.documentElement;
+    if (featureOn(s, 'player') && s.watch.fromChip) {
+      html.setAttribute(FROM_LABEL_ATTR, t('related.from'));
+      html.setAttribute(FROM_ALL_ATTR, t('related.all'));
+    } else {
+      html.removeAttribute(FROM_LABEL_ATTR);
+      html.removeAttribute(FROM_ALL_ATTR);
+    }
     related.setSpeed(s.watch.scrollSpeed);
     const wantRelated = featureOn(s, 'player') && s.watch.autoScroll;
     try {
@@ -93,6 +108,19 @@ export async function startPlayer(): Promise<void> {
       if (!box?.querySelector(SEL.moviePlayer)) return { status: 'fail', detail: t('check.notFound', { x: `${SEL.floatBox} ${SEL.moviePlayer}` }) };
       return { status: 'pass' };
     },
+  });
+
+  // F-25-AC6: loading more of the channel failed: say so. The first load failing
+  // only means no chip; nothing was clicked, so just log it (D-037).
+  document.addEventListener(FROM_FAILED_EVENT, (e) => {
+    let f: { kind?: string; detail?: string } = {};
+    try {
+      f = JSON.parse(String((e as CustomEvent).detail));
+    } catch {
+      // keep {}
+    }
+    log.warn(`from chip: ${f.kind} failed`, f.detail);
+    if (f.kind === 'more') notify(t('related.fromFailed'), { error: true });
   });
 
   apply(await getSettings());

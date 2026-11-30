@@ -21,3 +21,8 @@ export const PIP_CMD_EVENT = 'ytpp-pip-cmd';
 export const PIP_CMD_ATTR = 'data-ytpp-pip-cmd';
 /** Page script → isolated: the playing video's id, written on request (F-11). */
 export const PIP_VID_ATTR = 'data-ytpp-pip-vid';
+/** F-25: html attributes the isolated side sets while the player feature is on: the "From {x}" and "All" labels in YouTube's language. */
+export const FROM_LABEL_ATTR = 'data-ytpp-from-label';
+export const FROM_ALL_ATTR = 'data-ytpp-from-all';
+/** F-25: the page side could not get the channel's videos; detail: JSON { kind: 'load' | 'more', detail }. */
+export const FROM_FAILED_EVENT = 'ytpp-from-failed';

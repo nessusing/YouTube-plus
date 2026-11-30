@@ -8,6 +8,7 @@
 // And runs the popped-out player's commands (F-11; pipCommand below).
 
 import { pipDocument, queryPlayerDom } from '@/core/pip-doc';
+import { startFromChip } from './from-chip';
 import { LOOP_OFF_EVENT, LOOP_ON_EVENT, PIP_CMD_ATTR, PIP_CMD_EVENT, PIP_VID_ATTR } from './consts';
 
 interface PlayerApi extends HTMLElement {
@@ -85,6 +86,7 @@ function setLoop(on: boolean): void {
 }
 
 export function startPlayerMain(): void {
+  startFromChip();
   document.addEventListener(LOOP_ON_EVENT, () => setLoop(true));
   document.addEventListener(LOOP_OFF_EVENT, () => setLoop(false));
   document.addEventListener(PIP_CMD_EVENT, () => {

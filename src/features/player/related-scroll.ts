@@ -49,8 +49,19 @@ ${FLEXY} #related ytd-item-section-renderer > #header {
   position: sticky;
   top: 0;
   z-index: 3;
-  background: var(--yt-spec-base-background, #fff);
+  background: var(--ytpp-page-bg, transparent);
 }`;
+
+/**
+ * The pinned chips need the page's own background (light or dark theme);
+ * YouTube no longer has a CSS variable for it, so it is read from ytd-app.
+ */
+const BG_VAR = '--ytpp-page-bg';
+function syncBackground(): void {
+  const app = document.querySelector('ytd-app');
+  const bg = app ? getComputedStyle(app).backgroundColor : '';
+  if (bg && bg !== 'rgba(0, 0, 0, 0)') document.documentElement.style.setProperty(BG_VAR, bg);
+}
 
 export interface RelatedScroll extends Toggleable {
   setSpeed(pxPerSec: number): void;
@@ -63,6 +74,8 @@ export function relatedScroll(log: Logger): RelatedScroll {
   let removeStyle: (() => void) | undefined;
   let fading = false;
   let clickedMore = false;
+  // The theme is the html[dark] attribute.
+  const themeWatch = new MutationObserver(() => syncBackground());
 
   const box = () => document.querySelector<HTMLElement>(RELATED_SCROLL_SEL.box);
 
@@ -127,6 +140,9 @@ export function relatedScroll(log: Logger): RelatedScroll {
       if (plan) return;
       plan = new ScrollPlan(speed);
       removeStyle = injectStyle(STYLE_ID, CSS);
+      syncBackground();
+      themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['dark'] });
+      document.addEventListener('yt-navigate-finish', syncBackground);
       document.addEventListener('click', onClick, true);
       document.addEventListener('yt-navigate-finish', toTop);
       raf = requestAnimationFrame(frame);
@@ -137,6 +153,9 @@ export function relatedScroll(log: Logger): RelatedScroll {
       document.removeEventListener('click', onClick, true);
       document.removeEventListener('yt-navigate-finish', toTop);
       removeStyle?.();
+      themeWatch.disconnect();
+      document.removeEventListener('yt-navigate-finish', syncBackground);
+      document.documentElement.style.removeProperty(BG_VAR);
       const b = box();
       if (b) b.style.opacity = b.style.transition = '';
       plan = removeStyle = undefined;

@@ -87,6 +87,8 @@ export interface WatchSettings {
   autoScroll: boolean;
   /** Pixels per second, SCROLL_SPEED_MIN–SCROLL_SPEED_MAX. */
   scrollSpeed: number;
+  /** Add the sidebar's "From <channel>" chip when YouTube has none (F-25). */
+  fromChip: boolean;
 }
 export const SCROLL_SPEED_MIN = 5;
 export const SCROLL_SPEED_MAX = 300;
@@ -115,7 +117,7 @@ export const DEFAULT_SETTINGS: Settings = {
   storage: { logMB: 2, tldrCacheMB: 5 },
   notify: { position: 'bottom', maxVisible: 3, plainSec: 4, actionSec: 6, errorSec: 8 },
   danmaku: { active: true, placement: 'local', style: 'card', debug: false, params: DEFAULT_PARAMS },
-  watch: { autoScroll: true, scrollSpeed: 30 },
+  watch: { autoScroll: true, scrollSpeed: 30, fromChip: true },
 };
 
 /** A feature runs only when both the master switch and its own switch are on. */
@@ -149,6 +151,7 @@ export function withDefaults(stored: DeepPartial<Settings> | undefined): Setting
     watch: {
       autoScroll: s.watch?.autoScroll !== false,
       scrollSpeed: validSpeed(s.watch?.scrollSpeed) ? s.watch!.scrollSpeed! : DEFAULT_SETTINGS.watch.scrollSpeed,
+      fromChip: s.watch?.fromChip !== false,
     },
   };
 }

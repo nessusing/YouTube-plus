@@ -625,7 +625,8 @@ group(player, t('opt.player.sub'), undefined, playerList, el('div', { className:
   }, t('opt.watch.autoScrollDesc'));
   const body = el('div', { className: 'switch-body' },
     inline(el('span', { className: 'muted', textContent: t('opt.watch.speed') }), speed, el('span', { className: 'muted', textContent: t('opt.watch.speedUnit') })));
-  group(player, t('opt.watch.group'), undefined, el('div', { className: 'stack' }, el('div', { className: 'option' }, sw, body)));
+  const fromChip = toggle(t('opt.watch.fromChip'), settings.watch.fromChip, (v) => void update((s) => { s.watch.fromChip = v; }), t('opt.watch.fromChipDesc'));
+  group(player, t('opt.watch.group'), undefined, el('div', { className: 'stack' }, el('div', { className: 'option' }, sw, body), fromChip));
 }
 
 // ---------- comment danmaku (F-12) ----------

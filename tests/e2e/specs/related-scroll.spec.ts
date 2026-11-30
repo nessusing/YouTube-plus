@@ -58,6 +58,8 @@ test.describe('F-24 recommendations auto-scroll', () => {
   test('F-24-AC1 the right column is a window-high box that scrolls on its own, chips pinned; the page still scrolls and F-08 still floats', async ({ page, open }) => {
     await watch(page, open);
     expect(await overflow(page)).toBe('auto');
+    // No scrollbar of its own: it takes no width.
+    expect(await page.locator(BOX).evaluate((b) => (b as HTMLElement).offsetWidth - b.clientWidth)).toBe(0);
     const sec = (await page.locator('ytd-watch-flexy #secondary').boundingBox())!;
     const masthead = (await page.locator('#masthead-container').boundingBox())!;
     expect(sec.y).toBeCloseTo(masthead.y + masthead.height, -1);

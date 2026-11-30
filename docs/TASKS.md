@@ -36,6 +36,7 @@
 - F-05 bug：迷你播放器面板偶尔缺刚加的视频（原 P11 / F12）｜原因：只在一次完整 L4 里出现过，单独连跑 6 次都正常｜恢复条件：经常出现。材料见 research/2026-11-22-队列依赖YouTube内部结构.md
 
 ## ✅ 完成
+- 2026-11-30 F-24 改进：右栏滚动区域不显示自己的滚动条（用户手测时提出），滚轮照样能翻；`related-scroll.spec.ts` AC1 加了检查
 - 2026-11-30 F-25 补齐「From 频道名」筛选标签 [L]｜预估 1-3 小时｜实际约 2 小时（AI 工作，含实测）　base: 8b91013：官方标签栏没有「From 频道名」时插在 All 后面，做成 YouTube 自己的标签（卡片、选中、⋮ 菜单都由 YouTube 画），加载更多由我们改成右栏的格式；先取的频道视频失败不加标签，加载更多失败用 F-02 提示（D-038）；设置页可关（D-039）。实测发现 YouTube 有时会给官方的 From 标签（每次加载不一样），测试里先把官方的拿掉。连带修 F-24 bug：固定的标签栏底色用的 CSS 变量 YouTube 已经没有了，深色主题下变成白底白字（用户发现），改成读页面实际底色。测试：`from-chip.test.ts`（L1）、`from-chip.spec.ts` 11 条、`related-scroll.spec.ts` 10 条（新加深浅色底色一条）、settings / settings-layout / queue-panel / tools / lang 回归通过，`npm test` 568 条、typecheck（AI 跑过）
 - 2026-11-29 F-24 观看页推荐自动滚动 [M]｜预估 30-60 分钟｜实际约 1 小时（AI 工作，含实测）　base: 0279308：右栏变成窗口高、单独滚动的区域，筛选标签固定在顶部；默认每秒 30 像素，鼠标移进右栏或 ⋮ 菜单打开时暂停；到底先让 YouTube 加载，加载不出新的就淡出回到顶部（D-037）；设置页「播放器 → 观看页」。测试：`related-scroll.test.ts`（L1）、`related-scroll.spec.ts` 9 条（L4）、`npm test` 554 条、typecheck；回归 player / settings / settings-layout / queue-panel / modes / loop / watched / sync / tools 共 60 条通过（AI 跑过）。F-08-AC5 测试改成边等边滚（右栏不再把页面撑长，评论加载前页面滚不到位）。1 条 flaky：`F-10-AC4 looped once, then another entry picked`，第一次失败（3.1 分钟）、重试通过。未 code review，用户未手测
 - 2026-11-29 F-12-AC2 bug：迷你播放器和弹出窗口（F-11）的控件栏里还有弹幕开关（弹出窗口里还有输入框）。原因：按钮没有迷你播放器的隐藏样式；弹出窗口里没有 `ytd-app` 祖先，输入框的隐藏样式匹配不到。弹出窗口的在 pip.ts 的窗口样式里藏。测试：`danmaku-say.spec.ts` 新回归测试（修前两处分别失败过），连同 `danmaku.spec.ts`、`pip.spec.ts` 共 28 条、`npm test` 542 条、typecheck 通过（AI 跑过）；用户手测通过

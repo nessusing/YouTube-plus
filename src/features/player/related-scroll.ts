@@ -43,8 +43,10 @@ ${FLEXY} #secondary-inner > #related {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  scrollbar-width: thin;
+  /* No scrollbar of its own (user, 2026-11-30); the wheel still scrolls it. */
+  scrollbar-width: none;
 }
+${FLEXY} #secondary-inner > #related::-webkit-scrollbar { display: none; }
 ${FLEXY} #related ytd-item-section-renderer > #header {
   position: sticky;
   top: 0;

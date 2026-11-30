@@ -1,7 +1,7 @@
 # TASKS
 
 ## 🎯 当前焦点 / 下一步
-- 正在做：无。F-24、F-25 已完成，都待用户手测、未 code review。
+- 正在做：无。F-24、F-25 已完成，用户手测通过（2026-11-30），未 code review。
 - 下一步：由用户决定顺序，开工前先问用户做哪个。🚧 里还剩 F-03 的 JSON 解析 bug（只差记日志）；测试方面只剩「AC 分句级核对」（📝 里），AI 自己做。2026-11-23 用户全跑 98 条 L4 通过（3 条 flaky 已改稳）；D-026 之后还没全跑过。F-19 弹幕头像（base a5fb55f）、F-21 发弹幕（base 7ee102c）未 code review。
 - 注意：已上线 feature 的每条 AC 都能在测试名里 grep 到；新加的 AC 也要保持。
 
@@ -38,7 +38,7 @@
 ## ✅ 完成
 - 2026-11-30 F-24 改进：右栏滚动区域不显示自己的滚动条（用户手测时提出），滚轮照样能翻；`related-scroll.spec.ts` AC1 加了检查
 - 2026-11-30 F-25 补齐「From 频道名」筛选标签 [L]｜预估 1-3 小时｜实际约 2 小时（AI 工作，含实测）　base: 8b91013：官方标签栏没有「From 频道名」时插在 All 后面，做成 YouTube 自己的标签（卡片、选中、⋮ 菜单都由 YouTube 画），加载更多由我们改成右栏的格式；先取的频道视频失败不加标签，加载更多失败用 F-02 提示（D-038）；设置页可关（D-039）。实测发现 YouTube 有时会给官方的 From 标签（每次加载不一样），测试里先把官方的拿掉。连带修 F-24 bug：固定的标签栏底色用的 CSS 变量 YouTube 已经没有了，深色主题下变成白底白字（用户发现），改成读页面实际底色。测试：`from-chip.test.ts`（L1）、`from-chip.spec.ts` 11 条、`related-scroll.spec.ts` 10 条（新加深浅色底色一条）、settings / settings-layout / queue-panel / tools / lang 回归通过，`npm test` 568 条、typecheck（AI 跑过）
-- 2026-11-29 F-24 观看页推荐自动滚动 [M]｜预估 30-60 分钟｜实际约 1 小时（AI 工作，含实测）　base: 0279308：右栏变成窗口高、单独滚动的区域，筛选标签固定在顶部；默认每秒 30 像素，鼠标移进右栏或 ⋮ 菜单打开时暂停；到底先让 YouTube 加载，加载不出新的就淡出回到顶部（D-037）；设置页「播放器 → 观看页」。测试：`related-scroll.test.ts`（L1）、`related-scroll.spec.ts` 9 条（L4）、`npm test` 554 条、typecheck；回归 player / settings / settings-layout / queue-panel / modes / loop / watched / sync / tools 共 60 条通过（AI 跑过）。F-08-AC5 测试改成边等边滚（右栏不再把页面撑长，评论加载前页面滚不到位）。1 条 flaky：`F-10-AC4 looped once, then another entry picked`，第一次失败（3.1 分钟）、重试通过。未 code review，用户未手测
+- 2026-11-29 F-24 观看页推荐自动滚动 [M]｜预估 30-60 分钟｜实际约 1 小时（AI 工作，含实测）　base: 0279308：右栏变成窗口高、单独滚动的区域，筛选标签固定在顶部；默认每秒 30 像素，鼠标移进右栏或 ⋮ 菜单打开时暂停；到底先让 YouTube 加载，加载不出新的就淡出回到顶部（D-037）；设置页「播放器 → 观看页」。测试：`related-scroll.test.ts`（L1）、`related-scroll.spec.ts` 9 条（L4）、`npm test` 554 条、typecheck；回归 player / settings / settings-layout / queue-panel / modes / loop / watched / sync / tools 共 60 条通过（AI 跑过）。F-08-AC5 测试改成边等边滚（右栏不再把页面撑长，评论加载前页面滚不到位）。1 条 flaky：`F-10-AC4 looped once, then another entry picked`，第一次失败（3.1 分钟）、重试通过。未 code review；用户手测通过（2026-11-30）
 - 2026-11-29 F-12-AC2 bug：迷你播放器和弹出窗口（F-11）的控件栏里还有弹幕开关（弹出窗口里还有输入框）。原因：按钮没有迷你播放器的隐藏样式；弹出窗口里没有 `ytd-app` 祖先，输入框的隐藏样式匹配不到。弹出窗口的在 pip.ts 的窗口样式里藏。测试：`danmaku-say.spec.ts` 新回归测试（修前两处分别失败过），连同 `danmaku.spec.ts`、`pip.spec.ts` 共 28 条、`npm test` 542 条、typecheck 通过（AI 跑过）；用户手测通过
 - 2026-11-28 F-21 发弹幕 [XL，拆三段]｜预估每段 1-3 小时｜实际约 1 小时（AI 工作，含实测）：控件栏里弹幕开关右边的输入框，发出去是用户自己账号的公开评论，开头带开始打字时的播放时间；当场带边框显示、单独存进缓存；默认每分钟 2 条（设置页「弹幕 → 发弹幕」可调）。连带 F-12-AC5 放宽带时间戳的短评论（D-035）。测试：`npm test` 542 条；L4 `danmaku-post.spec.ts` 2 条、`danmaku-say.spec.ts` 9 条，弹幕和设置相关 33 条回归（AI 跑过）；用户在测试账号自己频道的视频上真发手测通过。材料：research/2026-11-28-发评论接口实测.md
 - 2026-11-26 公开仓库前整理（D-032）：删掉个人痕迹和评论数据，README 精简并加两张截图。截图用 e2e profile、编造的评论拍的，顶栏、推荐和评论区不入画。

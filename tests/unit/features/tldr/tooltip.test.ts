@@ -69,3 +69,16 @@ describe('TL;DR icon and tooltip', () => {
     expect(button('Checking…')).toBeDefined();
   });
 });
+
+describe('TL;DR popup text (F-01)', () => {
+  it('F-01-AC8 body 14/20, buttons like YouTube\'s: 14 px, medium, 36 px tall', () => {
+    const popup = new Tooltip({ regenerate: vi.fn(), signin: vi.fn(), recheck: vi.fn() });
+    popup.open(document.getElementById('thumb')!, 'abcdefghijk', READY);
+    const css = document.querySelector('ytpp-tldr-tooltip')!.shadowRoot!.querySelector('style')?.textContent
+      ?? document.querySelector('ytpp-tldr-tooltip')!.shadowRoot!.innerHTML;
+    expect(css).toContain('font: 14px/20px Roboto, Arial, sans-serif');
+    expect(css).toMatch(/button \{[^}]*font-weight: 500; line-height: 36px/);
+    expect(css).not.toContain('13px');
+  });
+});
+

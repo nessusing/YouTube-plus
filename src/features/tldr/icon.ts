@@ -3,6 +3,8 @@
 
 import { t, type MsgKey } from '@/core/i18n';
 import type { BadgeState } from './types';
+import { PAGE_FONT } from '@/core/fonts';
+import { tooltip } from '@/core/tooltip';
 
 // A small "summary" glyph: a speech-bubble with three lines.
 const GLYPH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H10l-4 3.5V17H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="currentColor" opacity=".22"/><path d="M6.5 8h11M6.5 11h11M6.5 14h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>';
@@ -33,10 +35,10 @@ const CSS = `
   .error { color: #f28b82; }
   .paused { color: #fdd663; cursor: default; }
   .signin { color: #fdd663; }
-  .bang { position: absolute; right: 1px; bottom: 0; font: 700 11px/1 Roboto, Arial, sans-serif; color: #fdd663; }
+  .bang { position: absolute; right: 1px; bottom: 0; font: 700 11px/1 ${PAGE_FONT}; color: #fdd663; }
   .dot { position: absolute; right: 2px; bottom: 2px; width: 7px; height: 7px; border-radius: 50%; background: #fdd663; }
   .spin { position: absolute; inset: 3px; border: 2px solid rgba(255,255,255,.25); border-top-color: #8ab4f8; border-radius: 50%; animation: r .9s linear infinite; }
-  .pause { position: absolute; right: 1px; bottom: 1px; font: 700 9px/1 Roboto, Arial, sans-serif; }
+  .pause { position: absolute; right: 1px; bottom: 1px; font: 700 9px/1 ${PAGE_FONT}; }
   @keyframes r { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
 `;
@@ -68,6 +70,7 @@ export class Icon {
       e.stopPropagation();
     };
     for (const t of ['mousedown', 'pointerdown', 'touchstart']) this.host.addEventListener(t, (e) => e.stopPropagation());
+    tooltip(this.btn, () => this.btn.getAttribute('aria-label') ?? '');
     this.host.addEventListener('click', (e) => {
       stop(e);
       if (this.state.state === 'unreadable' || this.state.state === 'paused') return;
@@ -93,7 +96,6 @@ export class Icon {
     if (verdict) label += `${t('sep')}${t(`verdict.${verdict}`)}`;
     if (s.state === 'unreadable' || s.state === 'error') label += `${t('sep')}${s.reason}`;
     if (s.state === 'paused') label += `${t('sep')}${s.reason}${s.until ? t('icon.resumeIn', { n: Math.ceil((s.until - Date.now()) / 60000) }) : ''}`;
-    this.btn.title = label;
     this.btn.setAttribute('aria-label', label);
     this.btn.setAttribute('aria-disabled', String(s.state === 'unreadable' || s.state === 'paused'));
   }

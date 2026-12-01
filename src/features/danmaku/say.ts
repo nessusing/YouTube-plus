@@ -9,10 +9,12 @@ import { injectStyle, whenElement } from '@/core/dom';
 import { t } from '@/core/i18n';
 import { clock } from './preview';
 import { charCount, clip, fits, SAY_MAX, SayStamp } from './say-state';
+import { PLAYER_FONT } from '@/core/fonts';
+import { playerTooltip, showAbove, type PlayerTooltip } from '@/features/player/tooltip';
 
 const CSS = `
 #movie_player .ytpp-dm-say { display: flex; align-items: center; gap: 6px; box-sizing: border-box; width: 240px; height: 32px; margin: auto 4px;
-  padding: 0 4px 0 6px; border-radius: 16px; background: rgba(255,255,255,.12); color: #fff; font: 500 13px/1 "YouTube Sans", Roboto, Arial, sans-serif; align-self: center; }
+  padding: 0 4px 0 6px; border-radius: 16px; background: rgba(255,255,255,.12); color: #fff; font: 500 14px/1 ${PLAYER_FONT}; align-self: center; }
 #movie_player .ytpp-dm-say:focus-within { background: rgba(255,255,255,.2); }
 #movie_player .ytpp-dm-say[hidden], html[data-ytpp-float] #movie_player .ytpp-dm-say, ytd-app[miniplayer-is-active] #movie_player .ytpp-dm-say { display: none; }
 #movie_player .ytpp-dm-say input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; padding: 0; background: transparent; color: inherit; font: inherit; }
@@ -84,28 +86,57 @@ export function danmakuSay(deps: SayDeps): DanmakuSay {
   let sendBtn!: HTMLButtonElement;
   const stamp = new SayStamp();
   let ro: ResizeObserver | undefined;
+  let tip: PlayerTooltip | undefined;
+  let hovered: Element | undefined;
 
   const render = () => {
     if (!box) return;
     box.toggleAttribute('data-blocked', !!blocked);
-    box.title = blocked ?? '';
     input.disabled = !!blocked;
     input.placeholder = blocked ?? t('dm.say.placeholder');
     stampBtn.textContent = stamp.sec === undefined ? '' : clock(stamp.sec);
     pill.hidden = stamp.sec === undefined;
     const n = SAY_MAX - charCount(input.value);
     left.textContent = String(n);
-    left.title = t('dm.say.left', { n });
     // F-21-AC4: over the limit, the send button dims and counts down; the text stays.
     const wait = blocked ? 0 : deps.waitMs();
     const secs = Math.ceil(wait / 1000);
     sendBtn.toggleAttribute('data-wait', wait > 0);
     waitEl.textContent = wait > 0 ? String(secs) : '';
-    sendBtn.title = wait > 0 ? t('dm.say.wait', { n: secs }) : t('dm.say.send');
     sendBtn.disabled = !!blocked || sending || wait > 0 || !input.value.trim();
+    renderTip();
     clearTimeout(waitTimer);
     waitTimer = wait > 0 ? setTimeout(render, wait % 1000 || 1000) : undefined;
     holdBar();
+  };
+
+  /** What the part under the pointer says (F-01-AC9); blocked, the whole box says why. */
+  const tipText = (part: Element): string => {
+    if (blocked) return blocked;
+    if (part.matches('.stamp')) return t('dm.say.stamp');
+    if (part.matches('.unstamp')) return t('dm.say.unstamp');
+    if (part.matches('.left')) return t('dm.say.left', { n: SAY_MAX - charCount(input.value) });
+    if (!part.matches('.send')) return '';
+    const wait = deps.waitMs();
+    return wait > 0 ? t('dm.say.wait', { n: Math.ceil(wait / 1000) }) : t('dm.say.send');
+  };
+
+  const renderTip = () => {
+    const player = box?.closest<HTMLElement>('#movie_player');
+    const anchor = blocked ? box : hovered;
+    // A part that went away (× pressed, the box hidden) takes its tooltip along.
+    const text = hovered && player && anchor && !box!.hidden && !hovered.closest('[hidden]') ? tipText(hovered) : '';
+    if (!text) {
+      if (tip) tip.el.style.display = 'none';
+      return;
+    }
+    tip ??= playerTooltip('ytpp-dm-say-tip');
+    showAbove(tip, anchor!, player!, text);
+  };
+
+  const hover = (part: Element | undefined) => {
+    hovered = part;
+    renderTip();
   };
 
   /** F-21-AC6: while it has focus or text, the control bar does not hide. */
@@ -160,7 +191,6 @@ export function danmakuSay(deps: SayDeps): DanmakuSay {
     stampBtn = document.createElement('button');
     stampBtn.type = 'button';
     stampBtn.className = 'stamp';
-    stampBtn.title = t('dm.say.stamp');
     stampBtn.addEventListener('click', () => {
       stamp.refresh(deps.now());
       render();
@@ -171,7 +201,6 @@ export function danmakuSay(deps: SayDeps): DanmakuSay {
     unstampBtn.type = 'button';
     unstampBtn.className = 'unstamp';
     unstampBtn.textContent = '×';
-    unstampBtn.title = t('dm.say.unstamp');
     unstampBtn.setAttribute('aria-label', t('dm.say.unstamp'));
     unstampBtn.addEventListener('click', () => {
       stamp.drop();
@@ -198,7 +227,6 @@ export function danmakuSay(deps: SayDeps): DanmakuSay {
     sendBtn.type = 'button';
     sendBtn.className = 'send';
     sendBtn.setAttribute('aria-label', t('dm.say.send'));
-    sendBtn.title = t('dm.say.send');
     const NS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
@@ -214,6 +242,10 @@ export function danmakuSay(deps: SayDeps): DanmakuSay {
     // neither is ours on window: stopping here is enough.
     for (const type of KEY_EVENTS) b.addEventListener(type, onKey);
     for (const type of ['click', 'dblclick', 'mousedown'] as const) b.addEventListener(type, (e) => e.stopPropagation());
+    // Pointer events: a disabled send button or input gets them too.
+    b.addEventListener('pointerover', (e) => hover((e.target as Element).closest('.stamp, .unstamp, .left, .send') ?? b));
+    b.addEventListener('pointerleave', () => hover(undefined));
+    b.addEventListener('pointerdown', () => hover(undefined));
     return b;
   };
 
@@ -229,6 +261,7 @@ export function danmakuSay(deps: SayDeps): DanmakuSay {
     if (box.hidden === room) {
       box.hidden = !room;
       holdBar();
+      renderTip();
     }
   };
 
@@ -238,6 +271,7 @@ export function danmakuSay(deps: SayDeps): DanmakuSay {
     if (!active) return;
     if (!shown) {
       box?.remove();
+      hover(undefined);
       holdBar();
       return;
     }
@@ -278,7 +312,8 @@ export function danmakuSay(deps: SayDeps): DanmakuSay {
       ro?.disconnect();
       for (const type of KEY_EVENTS) window.removeEventListener(type, onKey, true);
       box?.remove();
-      box = undefined;
+      tip?.el.remove();
+      box = tip = hovered = undefined;
       clearTimeout(waitTimer);
       shown = false;
       holdBar();

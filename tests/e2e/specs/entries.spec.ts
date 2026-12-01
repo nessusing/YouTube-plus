@@ -3,7 +3,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../support/fixtures';
 import { VIDEOS } from '../support/env';
-import { addFromMenu, homeItems, OUR_ITEM, pickItem, related, videoIdOf } from '../support/ui';
+import { addFromMenu, homeItems, OUR_ITEM, pickItem, related, videoIdOf, pageTip } from '../support/ui';
 import { lastToast, waitForVideo } from '../support/yt';
 
 const ENTRIES: { name: string; path: (other: string) => string; items: (page: Page) => Locator }[] = [
@@ -53,7 +53,7 @@ test('F-05-AC5 hover button on a thumbnail: adds to the list and says so', async
   await expect.poll(() => lists.videos(id)).toEqual([VIDEOS.zoo, videoId]);
 });
 
-test('F-05-AC7 hover button label says where it goes', async ({ page, open, lists, setProfile }) => {
+test('F-05-AC7 F-01-AC9 hover button label says where it goes', async ({ page, open, lists, setProfile }) => {
   const id = await lists.create([VIDEOS.zoo], 'hover-label');
   await setProfile({ mode: 'playlist', listId: id, listName: 'x', removeWatched: true });
   await open('/@RickAstleyYT/videos');
@@ -63,6 +63,14 @@ test('F-05-AC7 hover button label says where it goes', async ({ page, open, list
   await expect(btn).toBeVisible();
   await btn.hover();
   await page.waitForTimeout(800);
-  const label = await btn.evaluate((b) => `${b.getAttribute('aria-label') ?? ''}|${(b as HTMLElement).title}|${document.querySelector('tp-yt-paper-tooltip:not([hidden]) #tooltip, .ytSpecTooltip')?.textContent ?? ''}`);
+  // New style: ours (the button has none of YouTube's); old style: YouTube's own.
+  const label = await btn.evaluate((b) => `${b.getAttribute('aria-label') ?? ''}|${document.querySelector('tp-yt-paper-tooltip:not([hidden]) #tooltip, .ytSpecTooltip')?.textContent ?? ''}`);
   expect(label).toMatch(/Add to YouTube\+ e2e/);
+  if (await btn.evaluate((b) => b.tagName === 'BUTTON')) {
+    await expect.poll(() => pageTip(page)).toMatch(/^Add to YouTube\+ e2e/);
+    expect(await btn.getAttribute('title')).toBe('');
+  }
+  // The top bar button, too.
+  await page.locator('ytpp-queue-play').hover();
+  await expect.poll(() => pageTip(page)).toContain('YouTube+ e2e');
 });

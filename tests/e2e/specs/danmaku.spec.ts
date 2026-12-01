@@ -348,6 +348,23 @@ test.describe('comment danmaku', () => {
     await expect.poll(panelShown).toBe(false);
   });
 
+  test('F-01-AC7 F-01-AC8 the side panel\'s text is the comments section\'s', async ({ page, open, ctx }) => {
+    await setDanmaku(ctx, true, { style: 'panel' });
+    await openWatch(page, open, VIDEOS.a);
+    const styles = () => page.evaluate(() => {
+      const root = document.querySelector('#movie_player .ytpp-dm-panel')?.shadowRoot;
+      return ['.head', '.meta .who', '.c .text', '.bar'].map((sel) => {
+        const e = root?.querySelector(sel);
+        if (!e) return '';
+        const c = getComputedStyle(e);
+        return `${sel} ${c.fontSize}/${c.lineHeight} ${c.fontWeight} ${c.fontFamily.includes('Roboto')}`;
+      });
+    });
+    await expect.poll(styles, { timeout: 30_000 }).toEqual([
+      '.head 20px/28px 700 true', '.meta .who 12px/18px 500 true', '.c .text 14px/20px 400 true', '.bar 12px/18px 400 true',
+    ]);
+  });
+
   test('F-12-AC6 F-12-AC10 F-12-AC12 three rows: a moment\'s comments stacked at the top, none covering another', async ({ page, open, ctx }) => {
     await seed(ctx, VIDEOS.a, [
       { id: 'r1', text: '0:50 the first of three on the same moment', stamped: true, likes: 30 },

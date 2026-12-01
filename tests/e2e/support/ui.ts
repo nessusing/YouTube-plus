@@ -161,3 +161,32 @@ export async function clickToastAction(page: Page): Promise<void> {
   if (!b) throw new Error('the toast has no action');
   await page.mouse.click(b.x + b.w / 2, b.y + b.h / 2);
 }
+
+// ---------- fonts and tooltips (F-01-AC7, AC9) ----------
+
+/** The text of our page tooltip, '' when none shows. */
+export const pageTip = (page: Page): Promise<string> =>
+  page.evaluate(() => document.querySelector('ytpp-tooltip')?.shadowRoot?.querySelector('div')?.textContent ?? '');
+
+export const textStyle = (el: Locator): Promise<{ family: string; size: string; line: string; weight: string }> =>
+  el.evaluate((e) => {
+    const c = getComputedStyle(e);
+    return { family: c.fontFamily, size: c.fontSize, line: c.lineHeight, weight: c.fontWeight };
+  });
+
+/** The font files that really drew this element's own text (not its children's). */
+export async function renderedFonts(page: Page, selector: string): Promise<string[]> {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send('DOM.enable');
+    await cdp.send('CSS.enable');
+    const { root } = (await cdp.send('DOM.getDocument', { depth: -1 })) as { root: { nodeId: number } };
+    const { nodeId } = (await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector })) as { nodeId: number };
+    if (!nodeId) return [];
+    const { fonts } = (await cdp.send('CSS.getPlatformFontsForNode', { nodeId })) as { fonts: { familyName: string; isCustomFont: boolean }[] };
+    return fonts.map((f) => `${f.familyName}${f.isCustomFont ? ' (web)' : ''}`);
+  } finally {
+    await cdp.detach();
+  }
+}
+

@@ -10,6 +10,7 @@ import { isLoopWrap, isQueueCommand, isWatchedHere, meetsExpect, nextHasList, ne
 import * as it from './innertube';
 import { listenWithPip, queryPlayerDom } from '@/core/pip-doc';
 import { installPageMenus, setMenu, sheetItems, swapDrop } from './page-menus';
+import { tooltip } from '@/core/tooltip';
 
 const post = (m: Omit<ToIso, 'tag' | 'dir'>) => window.postMessage({ tag: TAG, dir: 'toIso', ...m }, location.origin);
 
@@ -138,13 +139,16 @@ function scheduleRelabel(): void {
 }
 
 /** New-style hover buttons: what their label said before we changed it. */
-const hoverLabels = new WeakMap<HTMLElement, { aria: string | null; title: string | null }>();
+const hoverLabels = new WeakMap<HTMLElement, { aria: string | null }>();
+/** Those given a tooltip; it says nothing while their label is YouTube's own. */
+const tipped = new WeakSet<HTMLElement>();
 
 /**
  * Hover button on thumbnails: relabel it when the pointer reaches it (F-05-AC7).
  * Old style: the tooltip in the renderer's data. New style (2026-11,
  * toggle-button-view-model; findings F11): the inner button's aria-label,
- * which is the label it shows, plus a title so the pointer gets a tooltip.
+ * which is the label it shows, plus a tooltip of ours (YouTube has none here)
+ * so the pointer is told which list (F-01-AC9).
  */
 function onHover(e: Event): void {
   try {
@@ -156,17 +160,18 @@ function onHover(e: Event): void {
       const btn = vm.querySelector<HTMLElement>('button');
       if (!btn || d?.defaultButtonViewModel?.buttonViewModel?.iconName !== QUEUE_ICON) return;
       if (take) {
-        if (!hoverLabels.has(btn)) hoverLabels.set(btn, { aria: btn.getAttribute('aria-label'), title: btn.getAttribute('title') });
+        if (!hoverLabels.has(btn)) hoverLabels.set(btn, { aria: btn.getAttribute('aria-label') });
         btn.setAttribute('aria-label', state.label!);
-        btn.title = state.label!;
+        if (!tipped.has(btn)) {
+          tipped.add(btn);
+          tooltip(btn, () => (hoverLabels.has(btn) ? (btn.getAttribute('aria-label') ?? '') : ''));
+        }
       } else {
         const was = hoverLabels.get(btn);
         if (!was) return;
         hoverLabels.delete(btn);
-        for (const [k, v] of [['aria-label', was.aria], ['title', was.title]] as const) {
-          if (v === null) btn.removeAttribute(k);
-          else btn.setAttribute(k, v);
-        }
+        if (was.aria === null) btn.removeAttribute('aria-label');
+        else btn.setAttribute('aria-label', was.aria);
       }
       return;
     }

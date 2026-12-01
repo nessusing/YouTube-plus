@@ -10,6 +10,7 @@ import { frameAt } from './frame';
 import type { DisplayParams } from './params';
 import type { Slot } from './schedule';
 import { FONT_PER_HEIGHT } from './timing';
+import { PLAYER_FONT } from '@/core/fonts';
 
 export const LINE_HEIGHT = 1.35;
 /**
@@ -48,7 +49,7 @@ const CSS = `
 .row { position: absolute; left: 0; right: 0; display: flex; justify-content: center; }
 .card {
   position: relative; box-sizing: border-box; color: #fff; text-align: center;
-  font-family: "YouTube Noto", Roboto, "Arial Unicode Ms", Arial, Helvetica, Verdana, "PT Sans Caption", sans-serif;
+  font-family: ${PLAYER_FONT};
   padding: ${PAD_Y}em ${PAD_LINES}; border-radius: 999px;
 }
 .card.mine { box-shadow: ${MINE_RING}; }

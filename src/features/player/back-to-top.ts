@@ -4,6 +4,7 @@
 import { t } from '@/core/i18n';
 import type { Toggleable } from '@/core/dom';
 import { BACK_TO_TOP_INSET, BACK_TO_TOP_SIZE } from './float-state';
+import { tooltip } from '@/core/tooltip';
 
 const SHOW_AFTER = 300;
 
@@ -42,10 +43,11 @@ export function backToTop(): Toggleable {
           button:focus-visible { outline: 2px solid #8ab4f8; outline-offset: 2px; }
           svg { width: 24px; height: 24px; }
         </style>
-        <button type="button" aria-label="${t('backToTop')}" title="${t('backToTop')}">
+        <button type="button" aria-label="${t('backToTop')}">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
         </button>`;
       btn = root.querySelector('button')!;
+      tooltip(btn, () => t('backToTop'));
       // Jump, not smooth (F-09).
       btn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'instant' }));
       document.documentElement.append(host);

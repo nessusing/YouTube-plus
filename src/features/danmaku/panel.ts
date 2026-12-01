@@ -6,6 +6,8 @@
 import { getLang, t } from '@/core/i18n';
 import type { Comment } from './comments';
 import { ageText, countText, type CommentFeed } from './feed';
+import { PLAYER_FONT } from '@/core/fonts';
+import { tooltip } from '@/core/tooltip';
 
 const CSS = `
 :host { all: initial; position: absolute; top: 12px; right: 12px; bottom: 64px; z-index: 41; pointer-events: auto; }
@@ -15,33 +17,33 @@ const CSS = `
 .panel {
   position: absolute; inset: 0; display: flex; flex-direction: column; box-sizing: border-box;
   background: rgba(15, 15, 15, 0.88); color: #f1f1f1; border-radius: 12px; overflow: hidden;
-  font-family: Roboto, "YouTube Noto", Arial, sans-serif; line-height: 1.45; user-select: text;
+  font-family: ${PLAYER_FONT}; font-size: 14px; line-height: 20px; user-select: text;
   box-shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
 }
-.head { flex: none; padding: 0.7em 1em; font-weight: 500; font-size: 1.1em; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
-.head small { font-weight: 400; color: #aaa; margin-left: 0.5em; font-size: 0.85em; }
+.head { flex: none; padding: 12px 16px; font-size: 20px; font-weight: 700; line-height: 28px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.head small { font-size: 14px; font-weight: 400; color: #aaa; margin-left: 8px; }
 .list { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 0.4em 0.8em 0.8em; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.3) transparent; }
 .c { display: flex; gap: 0.75em; padding: 0.6em 0; }
 .avatar { flex: none; width: 2.5em; height: 2.5em; border-radius: 50%; background: #333; object-fit: cover; }
 .replies .avatar { width: 1.8em; height: 1.8em; }
 .body { min-width: 0; flex: 1; }
-.meta { font-size: 0.88em; color: #aaa; }
+.meta { font-size: 12px; line-height: 18px; color: #aaa; }
 .meta .who { color: #f1f1f1; font-weight: 500; margin-right: 0.4em; }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 0.15em; }
 .text img { height: 1.25em; width: auto; vertical-align: -0.25em; }
 .stamp { color: #3ea6ff; cursor: pointer; }
 .stamp:hover { text-decoration: underline; }
-.bar { display: flex; align-items: center; gap: 1em; margin-top: 0.3em; font-size: 0.88em; color: #aaa; }
+.bar { display: flex; align-items: center; gap: 16px; margin-top: 4px; font-size: 12px; line-height: 18px; color: #aaa; }
 .likes { display: inline-flex; align-items: center; gap: 0.35em; }
 .likes svg { width: 1.15em; height: 1.15em; fill: currentColor; }
 button {
-  all: unset; cursor: pointer; color: #3ea6ff; font-weight: 500; font-size: 0.92em; padding: 0.25em 0.7em;
-  border-radius: 1em; margin-left: -0.7em;
+  all: unset; cursor: pointer; color: #3ea6ff; font-weight: 500; font-size: 12px; line-height: 32px; padding: 0 12px;
+  border-radius: 16px; margin-left: -12px;
 }
 button:hover { background: rgba(62, 166, 255, 0.15); }
 .replies { margin-top: 0.2em; }
 .replies .c { padding: 0.4em 0; }
-.note { color: #aaa; font-size: 0.88em; padding: 0.4em 0; }
+.note { color: #aaa; padding: 0.4em 0; }
 .foot { text-align: center; padding: 0.8em 0; }
 `;
 
@@ -80,10 +82,9 @@ export class CommentPanel {
     this.list.addEventListener('scroll', () => this.loadIfNearEnd(), { passive: true });
   }
 
-  /** Size to the player: about a third of its width, text a little smaller than the page's. */
-  layout(width: number, height: number): void {
+  /** Size to the player: about a third of its width; the text is the comments section's (F-01-AC8). */
+  layout(width: number): void {
     this.host.style.width = `${Math.round(Math.min(440, Math.max(260, width * 0.32)))}px`;
-    this.host.style.fontSize = `${Math.round(Math.min(15, Math.max(12, height * 0.02)))}px`;
   }
 
   setFeed(feed: CommentFeed | undefined): void {
@@ -174,7 +175,7 @@ export class CommentPanel {
     const likes = this.make('span', 'likes');
     likes.append(this.thumb());
     if (c.likes) likes.append(countText(c.likes, locale()));
-    likes.title = t('dm.panel.likes', { n: c.likes });
+    tooltip(likes, () => t('dm.panel.likes', { n: c.likes }));
     bar.append(likes);
     body.append(meta, text, bar);
     el.append(avatar, body);

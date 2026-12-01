@@ -1,6 +1,8 @@
 // Top bar button, left of the avatar: "[YouTube+ icon] <list name> · N" (F-05).
 
 import { t } from '@/core/i18n';
+import { PAGE_FONT } from '@/core/fonts';
+import { tooltip } from '@/core/tooltip';
 
 // The extension icon (docs/icon-drafts/d.svg), cropped tight to the red base.
 const ICON = '<svg class="icon" viewBox="14 9 132 94" aria-hidden="true">'
@@ -12,7 +14,7 @@ const STYLE = `
   :host { all: initial; display: inline-flex; align-items: center; margin: 0 8px; }
   button { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
     height: 36px; padding: 0 14px 0 10px; border-radius: 18px; max-width: 220px;
-    font: 500 14px/1 Roboto, Arial, sans-serif; color: var(--yt-spec-text-primary, #0f0f0f);
+    font: 500 14px/1 ${PAGE_FONT}; color: var(--yt-spec-text-primary, #0f0f0f);
     background: var(--yt-spec-badge-chip-background, rgba(0,0,0,.05)); }
   button:hover { background: var(--yt-spec-button-chip-background-hover, rgba(0,0,0,.1)); }
   button:focus-visible { outline: 2px solid #065fd4; outline-offset: 2px; }
@@ -43,7 +45,6 @@ export function playButton(onClick: () => void): PlayButton {
     btn.querySelector('.n')!.textContent = `· ${want.count}`;
     btn.disabled = want.count === 0;
     const label = want.count ? t('queue.playLabel', { name: want.name, n: want.count }) : t('queue.playEmpty', { name: want.name });
-    btn.title = label;
     btn.setAttribute('aria-label', label);
     // Readable from outside the closed shadow root (e2e tests, debugging).
     host!.dataset.name = want.name;
@@ -63,6 +64,8 @@ export function playButton(onClick: () => void): PlayButton {
       root.innerHTML = `<style>${STYLE}</style><button type="button">${ICON}<span class="name"></span><span class="n"></span></button>`;
       btn = root.querySelector('button')!;
       btn.addEventListener('click', onClick);
+      const b = btn;
+      tooltip(b, () => b.getAttribute('aria-label') ?? '');
     }
     if (avatar?.parentElement) {
       if (host.nextElementSibling !== avatar) avatar.before(host);

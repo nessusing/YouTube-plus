@@ -20,6 +20,7 @@
 import type { Dropped, MenuState, TakeoverState, ToIso } from './bridge';
 import { moveToRemove, parseEdit, TOOL_KEY, toolOf, withTools, type ListItem, type ToolCommand, type ToolOp } from './core';
 import * as it from './innertube';
+import { PAGE_FONT } from '@/core/fonts';
 
 type AnyEl = HTMLElement & Record<string, unknown>;
 type Post = (m: Omit<ToIso, 'tag' | 'dir'>) => void;
@@ -198,7 +199,7 @@ ${DRAGGER}[${MARK}] { border-radius: 8px; }
 ${DRAGGER}[${MARK}]::after {
   content: attr(${MARK}); position: absolute; inset: 0; z-index: 1; border-radius: 8px;
   display: flex; align-items: center; justify-content: center;
-  background: rgba(204, 0, 0, .88); color: #fff; font: 500 14px/20px Roboto, Arial, sans-serif;
+  background: rgba(204, 0, 0, .88); color: #fff; font: 500 14px/20px ${PAGE_FONT};
 }`;
 
 interface Drag { row: AnyEl; panel: Element; listId: string; setVideoId: string; videoId: string; before: ListItem[]; out: boolean }

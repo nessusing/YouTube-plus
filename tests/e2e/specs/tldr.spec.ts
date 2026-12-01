@@ -5,27 +5,29 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import { expect, test } from '../support/fixtures';
 import { VIDEOS } from '../support/env';
-import { toMini } from '../support/ui';
+import { pageTip, toMini } from '../support/ui';
 import { storageGet, storageRemove, storageSet, waitForVideo } from '../support/yt';
 
 const CACHE = (id: string) => `tldr/cache/orig:${id}`;
-type Settings = { tldr?: Record<string, unknown>; features?: Record<string, boolean> };
+type Settings = { tldr?: Record<string, unknown>; features?: Record<string, boolean>; watch?: Record<string, unknown> };
 
 // YouTube keeps earlier pages in the DOM, hidden: only the rows on screen.
 const row = (page: Page, id: string) => page.locator(`ytd-playlist-video-renderer:visible:has(a[href*="v=${id}"])`).first();
 const iconOf = (page: Page, id: string) => row(page, id).locator('ytpp-tldr-icon');
 
 let before: Settings['tldr'];
+let watchBefore: Settings['watch'];
 // `account` first: setting it up turns TL;DR off for the suite (fixtures.ts).
 test.beforeEach(async ({ ctx, account }) => {
   void account;
   const s = ((await storageGet(ctx, 'sync', 'settings')) ?? {}) as Settings;
   before = s.tldr;
+  watchBefore = s.watch;
   await storageSet(ctx, 'sync', { settings: { ...s, features: { ...s.features, tldr: true }, tldr: { ...s.tldr, prefetch: false } } });
 });
 test.afterEach(async ({ ctx }) => {
   const s = ((await storageGet(ctx, 'sync', 'settings')) ?? {}) as Settings;
-  await storageSet(ctx, 'sync', { settings: { ...s, features: { ...s.features, tldr: false }, tldr: before } });
+  await storageSet(ctx, 'sync', { settings: { ...s, features: { ...s.features, tldr: false }, tldr: before, watch: watchBefore } });
   for (const id of [VIDEOS.a, VIDEOS.zoo]) await storageRemove(ctx, 'local', CACHE(id));
 });
 
@@ -45,7 +47,20 @@ test('F-03-AC1 F-03-AC2 an icon on every thumbnail, just above the duration, rig
   }
 });
 
-test('F-03-AC2 the icons stay under the masthead and the miniplayer', async ({ page, open }) => {
+test('F-01-AC9 pointing at an icon: YouTube-style tooltip, no native one', async ({ page, open, lists }) => {
+  const id = await lists.create([VIDEOS.zoo], 'tldr-tip');
+  await open(`/playlist?list=${id}`);
+  await expect(iconOf(page, VIDEOS.zoo)).toHaveCount(1, { timeout: 20_000 });
+  await iconOf(page, VIDEOS.zoo).hover();
+  await expect.poll(() => pageTip(page)).toContain('TL;DR');
+  expect(await iconOf(page, VIDEOS.zoo).evaluate((h) => h.shadowRoot!.querySelector('button')!.title)).toBe('');
+});
+
+test('F-03-AC2 the icons stay under the masthead and the miniplayer', async ({ page, open, ctx }) => {
+  // With the right column scrolling on its own (F-24) its icons cannot be
+  // scrolled under the masthead: that is off for this one.
+  const s = ((await storageGet(ctx, 'sync', 'settings')) ?? {}) as Settings;
+  await storageSet(ctx, 'sync', { settings: { ...s, watch: { ...s.watch, autoScroll: false } } });
   await open(`/watch?v=${VIDEOS.a}`);
   await waitForVideo(page, VIDEOS.a);
   const icons = page.locator('#secondary ytpp-tldr-icon');

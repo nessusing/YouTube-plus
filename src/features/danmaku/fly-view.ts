@@ -5,13 +5,14 @@
 import { AVATAR_CSS, MINE_RING, commentNodes, fontPx, LINE_HEIGHT, sourceLabel } from './card-view';
 import { assignLanes, estimateFlyWidth, type FlyItem, flySec, ITEM_GAP, xAt } from './fly';
 import type { DisplayParams } from './params';
+import { PLAYER_FONT } from '@/core/fonts';
 
 const CSS = `
 :host { all: initial; position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 40; }
 .lanes { position: absolute; left: 0; right: 0; top: 0; transition: transform 200ms ease; }
 .strip {
   position: absolute; left: 0; top: 0; box-sizing: border-box; white-space: nowrap; color: #fff;
-  font-family: "YouTube Noto", Roboto, "Arial Unicode Ms", Arial, Helvetica, Verdana, "PT Sans Caption", sans-serif;
+  font-family: ${PLAYER_FONT};
   padding: 0.2em 0.75em; border-radius: 999px; will-change: transform;
 }
 .strip.mine { box-shadow: ${MINE_RING}; }

@@ -3,6 +3,7 @@
 // keeps the home page in the DOM, hidden, when another page is open.
 
 import type { HomeSettings } from '@/core/settings';
+import { PAGE_FONT } from '@/core/fonts';
 
 /** Card width the automatic per-row count aims for (F-26-AC6). */
 export const HOME_AUTO_WIDTH = 320;
@@ -99,7 +100,7 @@ export function homeCss(s: HomeSettings): string {
   z-index: 2019;
   display: block;
   pointer-events: none;
-  font-family: Roboto, Arial, sans-serif;
+  font-family: ${PAGE_FONT};
 }`);
     out.push(`${OVERLAY}[hidden] { display: none; }`);
     out.push(`${OVERLAY} .title {
@@ -107,8 +108,8 @@ export function homeCss(s: HomeSettings): string {
   padding: 10px ${PREVIEW_BUTTONS_PX + MENU_PX + 4}px 18px 10px;
   background: linear-gradient(rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0));
   color: #fff;
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 16px;
+  line-height: 22px;
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;

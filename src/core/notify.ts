@@ -14,6 +14,7 @@
 import { SEL } from '@/features/player/selectors';
 import { MINI_BAR_TAG } from '@/features/player/consts';
 import { DEFAULT_SETTINGS, getSettings, onSettingsChanged, type NotifySettings } from './settings';
+import { PAGE_FONT } from './fonts';
 
 /** storage.local: the stack's center as a fraction of the window width (0–1). */
 export const NOTIFY_X_KEY = 'notify/x';
@@ -68,7 +69,7 @@ const STYLE = `
     width: max-content; max-width: min(560px, calc(100vw - ${2 * SIDE_GAP}px)); min-height: 48px;
     padding: 14px 16px; border-radius: 8px;
     background: #0f0f0f; color: #fff;
-    font: 400 14px/20px Roboto, Arial, sans-serif;
+    font: 400 14px/20px ${PAGE_FONT};
     box-shadow: 0 4px 32px rgba(0,0,0,.1), 0 1px 4px rgba(0,0,0,.2);
     transform-origin: 50% 100%;
     transition: transform ${ANIM_MS}ms ease, opacity ${ANIM_MS}ms ease;

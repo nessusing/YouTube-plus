@@ -112,7 +112,7 @@ export function overlay(): Overlay {
         panel.update();
       }
       const pr = player.getBoundingClientRect();
-      panel.layout(pr.width, pr.height);
+      panel.layout(pr.width);
       return;
     }
     panel.host.remove();

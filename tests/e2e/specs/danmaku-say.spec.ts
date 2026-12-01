@@ -5,7 +5,7 @@
 import type { BrowserContext, Page, Route } from '@playwright/test';
 import { expect, test } from '../support/fixtures';
 import { VIDEOS } from '../support/env';
-import { toMini, toWatch } from '../support/ui';
+import { renderedFonts, textStyle, toMini, toWatch } from '../support/ui';
 import { lastToast, player, storageGet, storageRemove, storageSet, waitForVideo } from '../support/yt';
 
 const BTN = '#movie_player .ytpp-dm-btn';
@@ -158,6 +158,36 @@ test.describe('danmaku input', () => {
     await showBar(page);
     await expect(page.locator(BTN)).toBeVisible();
     await expect(page.locator(SAY)).toBeVisible();
+  });
+
+  test('F-01-AC7 F-01-AC8 the input uses the player\'s font, at the control bar\'s size', async ({ page, open }) => {
+    await watch(page, open);
+    await showBar(page);
+    await page.locator(INPUT).click();
+    await page.keyboard.type('hello');
+    const official = await textStyle(page.locator('#movie_player .ytp-time-current'));
+    for (const sel of [INPUT, STAMP]) {
+      expect(await textStyle(page.locator(sel))).toMatchObject({ family: official.family, size: official.size, weight: official.weight });
+    }
+    expect(await renderedFonts(page, LEFT)).toEqual([expect.stringMatching(/^Roboto.*\(web\)$/)]);
+  });
+
+  test('F-01-AC9 its parts have the player\'s tooltips, no native ones', async ({ page, open }) => {
+    await watch(page, open);
+    await showBar(page);
+    await page.locator(INPUT).click();
+    await page.keyboard.type('hello');
+    const tip = page.locator('#movie_player .ytpp-dm-say-tip');
+    expect(await page.locator(`${SAY}[title], ${SAY} [title]`).count()).toBe(0);
+    for (const [sel, text] of [[STAMP, /\S/], [UNSTAMP, /\S/], [LEFT, /45/], [SEND, /\S/]] as const) {
+      await page.locator(sel).hover();
+      await expect(tip).toBeVisible();
+      await expect(tip).toHaveText(text);
+      const [t, a] = [(await tip.boundingBox())!, (await page.locator(sel).boundingBox())!];
+      expect(t.y + t.height).toBeLessThan(a.y);
+    }
+    await page.locator(INPUT).hover();
+    await expect(tip).toBeHidden();
   });
 
   test('F-21-AC6 keys stay in the input, the bar stays while it has focus, Enter sends', async ({ page, open }) => {

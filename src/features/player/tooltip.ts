@@ -23,3 +23,21 @@ export function playerTooltip(cls: string): PlayerTooltip {
   el.append(wrap);
   return { el, text };
 }
+
+/** Gap between a tooltip and its button, as the player's own (measured for F-10). */
+const TIP_GAP = 22;
+const TIP_EDGE = 12;
+
+/** Show it centred above `anchor`, kept inside the player. */
+export function showAbove(tip: PlayerTooltip, anchor: Element, player: Element, text: string): void {
+  if (tip.el.parentElement !== player) player.append(tip.el);
+  tip.text.style.whiteSpace = 'pre-line';
+  tip.text.textContent = text;
+  tip.el.style.display = '';
+  const p = player.getBoundingClientRect();
+  const r = anchor.getBoundingClientRect();
+  const w = tip.el.offsetWidth;
+  const h = tip.el.offsetHeight;
+  tip.el.style.left = `${Math.round(Math.max(TIP_EDGE, Math.min(r.left - p.left + r.width / 2 - w / 2, p.width - TIP_EDGE - w)))}px`;
+  tip.el.style.top = `${Math.round(r.top - p.top - TIP_GAP - h)}px`;
+}

@@ -4,7 +4,7 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import { expect, test } from '../support/fixtures';
 import { VIDEOS } from '../support/env';
-import { inClosedShadow, toMini } from '../support/ui';
+import { inClosedShadow, pageTip, toMini } from '../support/ui';
 import { player, storageGet, storageRemove, waitForVideo } from '../support/yt';
 
 const MINI = 'ytd-miniplayer';
@@ -301,6 +301,21 @@ test('F-09-AC1 back to top: shows after scrolling, jumps to the top, hides again
   await page.mouse.click(b.x + b.w / 2, b.y + b.h / 2);
   await expect.poll(() => scrollY(page)).toBe(0);
   await expect.poll(async () => (await btn())?.className).not.toContain('show');
+});
+
+test('F-01-AC9 back to top: pointed at, YouTube-style tooltip', async ({ page, open }) => {
+  await open('/');
+  await expect(page.locator('ytd-rich-item-renderer').first()).toBeVisible({ timeout: 30_000 });
+  const btn = () => inClosedShadow(page, 'ytpp-back-to-top', 'button');
+  await page.mouse.move(700, 500);
+  await page.mouse.wheel(0, 1500);
+  await expect.poll(async () => (await btn())?.className).toContain('show');
+  await page.waitForTimeout(300);
+  const b = (await btn())!;
+  await page.mouse.move(b.x + b.w / 2, b.y + b.h / 2);
+  await expect.poll(() => pageTip(page)).toBe('Back to top');
+  await page.mouse.move(700, 500);
+  await expect.poll(() => pageTip(page)).toBe('');
 });
 
 test('F-09-AC2 where back to top and the miniplayer overlap, the miniplayer is on top', async ({ page, open }) => {

@@ -3,18 +3,19 @@
 
 import { t } from '@/core/i18n';
 import type { BadgeState, Summary } from './types';
+import { PAGE_FONT } from '@/core/fonts';
 
 const CSS = `
   :host { all: initial; }
   .tip { position: fixed; z-index: 2300; width: min(380px, calc(100vw - 24px)); max-height: min(70vh, 520px); overflow: auto;
     background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px 12px;
-    box-shadow: 0 8px 28px rgba(0,0,0,.35); font: 14px/1.55 Roboto, "Noto Sans CJK SC", Arial, sans-serif; }
+    box-shadow: 0 8px 28px rgba(0,0,0,.35); font: 14px/20px ${PAGE_FONT}; }
   .tip.dark { --bg: #212121; --fg: #f1f1f1; --muted: #aaa; --line: #3a3a3a; --btn: rgba(255,255,255,.1); --btnh: rgba(255,255,255,.2); --accent: #3ea6ff; --onaccent: #0f0f0f; }
   .tip.light { --bg: #fff; --fg: #0f0f0f; --muted: #606060; --line: #e5e5e5; --btn: rgba(0,0,0,.05); --btnh: rgba(0,0,0,.1); --accent: #065fd4; --onaccent: #fff; }
-  h4 { margin: 0 0 8px; font-size: 13px; font-weight: 500; color: var(--muted); }
+  h4 { margin: 0 0 8px; font-size: 14px; font-weight: 500; color: var(--muted); }
   ul { margin: 0; padding-left: 18px; }
   li { margin: 4px 0; }
-  .match { margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; font-size: 13px; }
+  .match { margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; }
   .match b { margin-right: 6px; }
   .match.match { background: rgba(30,142,62,.15); }
   .match.partial { background: rgba(249,171,0,.18); }
@@ -22,10 +23,10 @@ const CSS = `
   pre { white-space: pre-wrap; margin: 0; font: inherit; }
   .muted { color: var(--muted); }
   .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
-  button { all: unset; cursor: pointer; padding: 6px 12px; border-radius: 16px; background: var(--btn); font-size: 13px; }
+  button { all: unset; cursor: pointer; padding: 0 16px; border-radius: 18px; background: var(--btn); font-weight: 500; line-height: 36px; }
   button:hover { background: var(--btnh); }
   button:focus-visible { outline: 2px solid #8ab4f8; }
-  button.primary { background: var(--accent); color: var(--onaccent); font-weight: 500; }
+  button.primary { background: var(--accent); color: var(--onaccent); }
   button.primary:hover { filter: brightness(1.08); }
   button[disabled] { opacity: .6; cursor: default; }
   .signin p { margin: 0 0 6px; }

@@ -5,7 +5,7 @@
 // video has nothing to show.
 
 import { injectStyle, whenElement } from '@/core/dom';
-import { playerTooltip, type PlayerTooltip } from '@/features/player/tooltip';
+import { playerTooltip, showAbove, type PlayerTooltip } from '@/features/player/tooltip';
 
 const NS = 'http://www.w3.org/2000/svg';
 const BUBBLE = 'M6 4H18A3 3 0 0 1 21 7V14A3 3 0 0 1 18 17H11.5L7.5 20.5V17H6A3 3 0 0 1 3 14V7A3 3 0 0 1 6 4Z';
@@ -60,10 +60,6 @@ export function icon(): SVGSVGElement {
   return svg;
 }
 
-/** Gap between a tooltip and its button, as the player's own (measured for F-10). */
-const TIP_GAP = 22;
-const TIP_EDGE = 12;
-
 export function danmakuButton(onClick: () => void): DanmakuButton {
   let removeStyle: (() => void) | undefined;
   let cancelWait: (() => void) | undefined;
@@ -78,16 +74,7 @@ export function danmakuButton(onClick: () => void): DanmakuButton {
     const player = btn?.closest<HTMLElement>('#movie_player');
     if (!btn || !player) return;
     tip ??= playerTooltip('ytpp-dm-tip');
-    if (tip.el.parentElement !== player) player.append(tip.el);
-    tip.text.style.whiteSpace = 'pre-line';
-    tip.text.textContent = look.tip;
-    tip.el.style.display = '';
-    const p = player.getBoundingClientRect();
-    const r = btn.getBoundingClientRect();
-    const w = tip.el.offsetWidth;
-    const h = tip.el.offsetHeight;
-    tip.el.style.left = `${Math.round(Math.max(TIP_EDGE, Math.min(r.left - p.left + r.width / 2 - w / 2, p.width - TIP_EDGE - w)))}px`;
-    tip.el.style.top = `${Math.round(r.top - p.top - TIP_GAP - h)}px`;
+    showAbove(tip, btn, player, look.tip);
   };
   const hideTip = () => {
     if (tip) tip.el.style.display = 'none';

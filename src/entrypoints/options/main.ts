@@ -24,6 +24,7 @@ import { DEFAULT_PARAMS, DEFAULT_PROMPT, LONG_MODES, promptOf, type DanmakuParam
 import { type CachedPlan, type CachedVideo, cachedVideos, clock, planCached } from '@/features/danmaku/preview';
 import type { Slot } from '@/features/danmaku/schedule';
 import { TimelineStrip } from '@/features/danmaku/timeline-strip';
+import { tooltip } from '@/core/tooltip';
 
 // Build the page in YouTube's language (F-04-AC4); rebuild (reload) when it changes.
 await initLang(() => location.reload());
@@ -231,6 +232,8 @@ tldrNeedsGemini.push(group(tldrTab, t('opt.tldr.limits'), t('opt.tldr.limitsHint
   row(t('opt.tldr.perDay'), inline(numberInput(() => settings.tldr.perDay, (s, v) => { s.tldr.perDay = v; }, 1))),
   row(t('opt.tldr.batchSize'), inline(numberInput(() => settings.tldr.batchSize, (s, v) => { s.tldr.batchSize = v; }, 1, 10)), hint(t('opt.tldr.batchHint'))),
 ));
+// Signed out: pointing at a dimmed group says why (F-01-AC9).
+for (const g of tldrNeedsGemini) tooltip(g, () => (g.classList.contains('dim') ? t('opt.needGemini') : ''));
 
 const tldrStatus = el('p', { className: 'sub' });
 const resumeBtn = button(t('opt.resume'), async () => {
@@ -278,7 +281,6 @@ async function renderTldr() {
     gmActions.hidden = signinBtn.hidden = signinHint.hidden = !out;
     for (const g of tldrNeedsGemini) {
       g.classList.toggle('dim', out);
-      g.title = out ? t('opt.needGemini') : '';
     }
 
     const b = st.breaker;

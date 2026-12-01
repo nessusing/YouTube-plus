@@ -3,6 +3,7 @@
 // one element per part; notifications rise above whichever is showing (F-02).
 
 import { MINI_BAR_TAG } from './consts';
+import { PAGE_FONT } from '@/core/fonts';
 
 /** The bar lives in a shadow root, away from YouTube's styles; its theme variables still reach it. */
 const BAR_CSS = `
@@ -14,7 +15,7 @@ button {
   background: var(--yt-spec-base-background, #fff);
   color: var(--yt-spec-text-primary, #0f0f0f);
   box-shadow: 0 4px 32px rgba(0,0,0,.1), 0 1px 4px rgba(0,0,0,.2);
-  font: 500 14px/20px Roboto, Arial, sans-serif;
+  font: 500 14px/20px ${PAGE_FONT};
 }
 button::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit;

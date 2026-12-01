@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { EXTENSION_DIR, LAUNCH_ARGS } from '../support/env';
+import { pageTip, renderedFonts, textStyle } from '../support/ui';
 import { serviceWorker, storageGet, storageSet } from '../support/yt';
 
 /** Least room between a label's text and its options, in px. */
@@ -125,3 +126,67 @@ for (const scheme of ['dark', 'light'] as const) {
     }
   });
 }
+
+async function openOptions(): Promise<Page> {
+  const sw = await serviceWorker(ctx);
+  const page = await ctx.newPage();
+  await page.goto(`chrome-extension://${new URL(sw.url()).host}/options.html`);
+  await expect(page.locator('nav button').first()).toBeVisible();
+  return page;
+}
+
+test('F-01-AC7 the settings page draws its text with YouTube\'s Roboto (needs Google Fonts)', async () => {
+  const page = await openOptions();
+  try {
+    await expect.poll(() => renderedFonts(page, '.logo span'), { timeout: 20_000 }).toEqual([expect.stringMatching(/^Roboto.*\(web\)$/)]);
+    // The log, monospaced: Roboto Mono.
+    await page.locator('nav button').last().click();
+    await expect(page.locator('#log > div').first()).toBeVisible();
+    await expect.poll(() => renderedFonts(page, '#log > div'), { timeout: 20_000 }).toContainEqual(expect.stringMatching(/^Roboto Mono.*\(web\)$/));
+  } finally {
+    await page.close();
+  }
+});
+
+test('F-01-AC8 the settings page uses the account settings pages\' sizes and weights', async () => {
+  const page = await openOptions();
+  try {
+    const at = async (selector: string) => {
+      const s = await textStyle(page.locator(selector).filter({ visible: true }).first());
+      return `${s.size}/${s.line} ${s.weight}`;
+    };
+    expect(await at('nav h1')).toBe('18px/26px 700');
+    expect(await at('nav button[aria-selected="false"]')).toBe('14px/20px 400');
+    expect(await at('nav button[aria-selected="true"]')).toBe('14px/20px 500');
+    expect(await at('.eyebrow')).toBe('16px/22px 500');
+    expect(await at('.title')).toBe('24px/32px 700');
+    expect(await at('.group h3')).toBe('20px/28px 700');
+    expect(await at('.group .desc')).toBe('12px/18px 400');
+    expect(await at('.switch-row .text')).toBe('14px/20px 500');
+    expect(await at('.switch-row .text small')).toBe('14px/20px 400');
+  } finally {
+    await page.close();
+  }
+});
+
+test('F-01-AC9 the settings page has no native tooltips; a dimmed group says why in YouTube\'s style', async () => {
+  const page = await openOptions();
+  try {
+    expect(await page.locator('[title]:not([title=""])').count()).toBe(0);
+    // A fresh profile is not signed in to Gemini: TL;DR's own groups are dimmed.
+    const tab = page.locator('nav button', { hasText: 'TL;DR' });
+    await tab.click();
+    const dim = page.locator('section:not([hidden]) .group.dim').first();
+    await expect(dim).toBeVisible({ timeout: 30_000 });
+    // Scrolled into view first: scrolling takes a tooltip away.
+    await dim.locator('h3').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(500);
+    await dim.locator('h3').hover();
+    await expect.poll(() => pageTip(page)).not.toBe('');
+    await page.mouse.move(2, 2);
+    await expect.poll(() => pageTip(page)).toBe('');
+  } finally {
+    await page.close();
+  }
+});
+

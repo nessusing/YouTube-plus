@@ -167,7 +167,7 @@ test.describe('F-26 compact home page', () => {
     await expect(title).toBeHidden();
   });
 
-  test('F-26-AC4 F-26-AC10 title off: hovering shows the title over the top and ⋮ left of the preview\'s mute button, clear of its controls; ⋮ opens YouTube\'s menu', async ({ page, open, ctx, account }) => {
+  test('F-26-AC4 F-26-AC10 F-01-AC8 title off: hovering shows the title over the top and ⋮ left of the preview\'s mute button, clear of its controls; ⋮ opens YouTube\'s menu', async ({ page, open, ctx, account }) => {
     void account;
     await setHome(ctx, true);
     await openHome(page, open);
@@ -178,6 +178,8 @@ test.describe('F-26 compact home page', () => {
     await expect(overlay(page)).toBeVisible();
     const text = (await card.locator('.ytLockupMetadataViewModelTitle').textContent())!.trim();
     await expect(overlay(page).locator('.title')).toHaveText(text);
+    // The home page's own video title style.
+    expect(await overlay(page).locator('.title').evaluate((e) => `${getComputedStyle(e).fontSize}/${getComputedStyle(e).lineHeight}`)).toBe('16px/22px');
     const thumb = await box(thumbOf(card));
     const over = await box(overlay(page));
     expect(Math.abs(over.y - thumb.y)).toBeLessThanOrEqual(1);

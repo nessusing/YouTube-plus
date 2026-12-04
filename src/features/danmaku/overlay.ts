@@ -11,7 +11,7 @@ import { CardView } from './card-view';
 import type { CommentFeed } from './feed';
 import { flyItems, type FlyItem } from './fly';
 import { FlyView } from './fly-view';
-import { slotsAt } from './frame';
+import { nextStartIn, slotsAt } from './frame';
 import { CommentPanel } from './panel';
 import type { DisplayParams } from './params';
 import { type Slot, slotEnd } from './schedule';
@@ -19,12 +19,13 @@ import { type Slot, slotEnd } from './schedule';
 /** Space between the card and what it stays below. */
 const GAP_PX = 8;
 /**
- * F-01-AC10: every frame only while a video plays under cards; otherwise this
- * often, to notice the controls, a resize or another page (events wake it sooner).
+ * F-01-AC10, D-047: at most this long between looks, to notice the controls,
+ * a resize, another page or strips about to fly in (events wake it sooner).
+ * Frame by frame only while a card fades; flying strips move by themselves.
  */
 export const IDLE_MS = 250;
-/** What wakes the layer at once: playing, seeking, another page. */
-const WAKE_EVENTS = ['play', 'playing', 'seeked', 'ratechange', 'yt-navigate-finish', 'fullscreenchange'];
+/** What wakes the layer at once: playing, pausing, seeking, buffering, another page. */
+const WAKE_EVENTS = ['play', 'playing', 'pause', 'waiting', 'seeking', 'seeked', 'ratechange', 'yt-navigate-finish', 'fullscreenchange'];
 
 export interface Overlay {
   enable(): void;
@@ -117,8 +118,9 @@ export function overlay(): Overlay {
     raf = 0;
     idle = undefined;
     if (!on) return;
-    if (draw()) raf = requestAnimationFrame(run);
-    else idle = setTimeout(run, IDLE_MS);
+    const ms = draw();
+    if (ms <= 0) raf = requestAnimationFrame(run);
+    else idle = setTimeout(run, ms);
   };
   /** Draw now (next frame) instead of at the next idle check. */
   const wake = () => {
@@ -133,8 +135,8 @@ export function overlay(): Overlay {
     wake();
   };
 
-  /** One frame; true: something moves, draw the next frame too. */
-  const draw = (): boolean => {
+  /** Draw now; returns ms until it should draw again (0: next frame). */
+  const draw = (): number => {
     const player = playerToShow();
     const video = player?.querySelector('video');
     // The cards belong to one video; on the watch page the URL says which is on.
@@ -144,7 +146,7 @@ export function overlay(): Overlay {
       fly.clear();
       if (!player || !feed || here !== feed.videoId) {
         panel.host.remove();
-        return false;
+        return IDLE_MS;
       }
       if (panel.host.parentElement !== player) {
         player.append(panel.host);
@@ -152,22 +154,24 @@ export function overlay(): Overlay {
       }
       const pr = player.getBoundingClientRect();
       panel.layout(pr.width);
-      return false;
+      return IDLE_MS;
     }
     panel.host.remove();
     if (!player || !video || !display || !slots.length || here !== videoId) {
       hideCard();
       fly.clear();
-      return false;
+      return IDLE_MS;
     }
     const t = video.currentTime;
-    const moving = !video.paused && !video.ended;
+    // Buffering counts as stopped: the time stands still while it waits.
+    const moving = !video.paused && !video.ended && video.readyState > 2;
+    const rate = video.playbackRate || 1;
     if (style === 'fly') {
       hideCard();
       if (fly.host.parentElement !== player) player.append(fly.host);
       const pr = player.getBoundingClientRect();
-      fly.draw(flyingNow(display), t, { p: display, width: pr.width, height: pr.height, top: topOf(player, pr), debug });
-      return moving;
+      fly.draw(flyingNow(display), t, { p: display, width: pr.width, height: pr.height, top: topOf(player, pr), debug, running: moving, rate });
+      return IDLE_MS;
     }
     fly.clear();
     if (view.host.parentElement !== player) player.append(view.host);
@@ -179,8 +183,11 @@ export function overlay(): Overlay {
     lastT = t;
     const pr = player.getBoundingClientRect();
     const shown = atT.filter((slot) => !skipped.has(slot)).map((slot) => ({ slot, t: t - slot.start }));
-    view.draw(shown, { p: display, width: pr.width, height: pr.height, top: topOf(player, pr), debug });
-    return moving;
+    const next = Math.min(view.draw(shown, { p: display, width: pr.width, height: pr.height, top: topOf(player, pr), debug }), nextStartIn(slots, t));
+    if (!moving) return IDLE_MS;
+    // Video seconds to real ms; a frame early rather than late.
+    const ms = (next * 1000) / rate - 16;
+    return ms <= 0 ? 0 : Math.min(IDLE_MS, ms);
   };
 
   return {

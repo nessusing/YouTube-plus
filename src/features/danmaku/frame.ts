@@ -52,3 +52,37 @@ export function slotsAt(slots: Slot[], t: number): Slot[] {
   for (let i = lo - 1; i >= 0 && slots[i]!.start > t - max; i--) if (t < slotEnd(slots[i]!)) out.push(slots[i]!);
   return out.reverse();
 }
+
+/**
+ * D-047: video seconds from `t` until the card next looks different (a fade
+ * starts or ends, the next screen or comment, the end); 0 while it fades, so
+ * frames are drawn only then. Same timing as frameAt.
+ */
+export function changeIn(slot: Slot, t: number, screens: (item: number) => number, fadeSec: number): number {
+  if (t < 0) return -t;
+  let at = 0;
+  for (let item = 0; item < slot.durs.length; item++) {
+    const d = slot.durs[item]!;
+    if (t < at + d) {
+      const u = t - at;
+      if (fadeSec > 0 && (u < fadeSec || d - u < fadeSec)) return 0;
+      const step = d / Math.max(1, screens(item));
+      const nextScreen = (Math.floor(u / step) + 1) * step;
+      return Math.min(fadeSec > 0 ? d - fadeSec : d, nextScreen < d ? nextScreen : Infinity) - u;
+    }
+    at += d;
+  }
+  return Infinity;
+}
+
+/** Video seconds from `t` until the next card starts (slots sorted by start); Infinity: none. */
+export function nextStartIn(slots: Slot[], t: number): number {
+  let lo = 0;
+  let hi = slots.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (slots[mid]!.start <= t) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo < slots.length ? slots[lo]!.start - t : Infinity;
+}

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-// F-01-AC10 (D-046): the danmaku layer draws every frame only while a video
-// plays under cards; paused, off the watch page or with nothing to show it
-// only checks now and then, and playing or seeking wakes it at once.
+// F-01-AC10 (D-046, D-047): the danmaku layer draws frame by frame only while
+// a card fades in or out; otherwise it wakes for the next change or now and
+// then; playing or seeking wakes it at once. Flying strips move by themselves.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDLE_MS, overlay, type Overlay } from '@/features/danmaku/overlay';
 import { DEFAULT_PARAMS } from '@/features/danmaku/params';
@@ -12,6 +12,7 @@ const slot = (start: number): Slot => ({ start, kind: 'local', items: [comment(`
 let layer: Overlay;
 let frames: number;
 let video: HTMLVideoElement;
+let now = 5;
 
 const setPlaying = (on: boolean) => {
   Object.defineProperty(video, 'paused', { configurable: true, get: () => !on });
@@ -34,7 +35,14 @@ beforeEach(() => {
   history.replaceState(null, '', '/watch?v=vvvvvvvvvvv');
   document.body.innerHTML = '<div id="movie_player"><video></video></div>';
   video = document.querySelector('video')!;
-  Object.defineProperty(video, 'currentTime', { configurable: true, get: () => 5 });
+  // A laid-out player, so cards have room.
+  const rect = Element.prototype.getBoundingClientRect;
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    return this.id === 'movie_player' ? new DOMRect(0, 0, 1280, 720) : rect.call(this);
+  });
+  now = 5;
+  Object.defineProperty(video, 'currentTime', { configurable: true, get: () => now });
+  Object.defineProperty(video, 'readyState', { configurable: true, get: () => 4 });
   layer = overlay();
   layer.setDisplay(DEFAULT_PARAMS.display, false, 'card');
   layer.setSlots('vvvvvvvvvvv', [slot(0), slot(20)]);
@@ -47,17 +55,28 @@ afterEach(() => {
 });
 
 describe('F-01-AC10 the danmaku layer idles', () => {
-  it('F-01-AC10 every frame while playing', () => {
+  it('F-01-AC10 playing: every frame only while a card fades in or out', () => {
     setPlaying(true);
+    vi.advanceTimersByTime(100);
+    expect(framesInASecond()).toBeLessThanOrEqual(Math.ceil(1000 / IDLE_MS) + 1);
+    now = 0.1; // fading in (fadeMs 250)
+    vi.advanceTimersByTime(300);
     expect(framesInASecond()).toBeGreaterThan(30);
+  });
+
+  it('F-01-AC10 flying: the strips move by themselves; no frame-by-frame drawing', () => {
+    layer.setDisplay(DEFAULT_PARAMS.display, false, 'fly');
+    setPlaying(true);
+    vi.advanceTimersByTime(100);
+    expect(framesInASecond()).toBeLessThanOrEqual(Math.ceil(1000 / IDLE_MS) + 1);
   });
 
   it('F-01-AC10 paused: only the idle checks; playing again wakes it at once', () => {
     setPlaying(false);
     vi.advanceTimersByTime(100);
     expect(framesInASecond()).toBeLessThanOrEqual(Math.ceil(1000 / IDLE_MS) + 1);
-    setPlaying(true);
     frames = 0;
+    setPlaying(true);
     vi.advanceTimersByTime(20);
     expect(frames).toBeGreaterThan(0);
   });

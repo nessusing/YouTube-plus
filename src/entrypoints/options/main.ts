@@ -931,7 +931,7 @@ function pvFrame(now: number) {
   const p = settings.danmaku.params.display;
   if (style === 'fly') {
     pvView.draw([], { p, width, height, top });
-    pvFly.draw(pvFlying, pv.clock, { p, width, height, top, debug: pv.debug });
+    pvFly.draw(pvFlying, pv.clock, { p, width, height, top, debug: pv.debug, running: pv.playing });
     pvStatus.textContent = t('opt.dm.pv.flyStatus', { n: pvFlying.length, t: clock(pv.clock) });
     return;
   }

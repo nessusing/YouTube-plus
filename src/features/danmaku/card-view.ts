@@ -6,7 +6,7 @@
 
 import { t, type MsgKey } from '@/core/i18n';
 import type { Comment } from './comments';
-import { frameAt } from './frame';
+import { changeIn, frameAt } from './frame';
 import type { DisplayParams } from './params';
 import type { Slot } from './schedule';
 import { FONT_PER_HEIGHT } from './timing';
@@ -186,8 +186,11 @@ export class CardView {
     return n;
   }
 
-  /** Draw the cards on screen now, earliest first; any other goes away. */
-  draw(shown: Shown[], o: DrawOptions): void {
+  /**
+   * Draw the cards on screen now, earliest first; any other goes away.
+   * Returns video seconds until one of them next changes (0: fading, Infinity: none; D-047).
+   */
+  draw(shown: Shown[], o: DrawOptions): number {
     const sizes = `${this.fontPx(o)}|${Math.round(o.width)}|${Math.round(o.height)}|${screenLines(o.p)}|${!!o.debug}`;
     const live = new Set(shown.map((s) => s.slot));
     for (const [slot, c] of this.cards) {
@@ -196,13 +199,15 @@ export class CardView {
       this.cards.delete(slot);
     }
     this.sizes = sizes;
-    if (!shown.length) return;
+    if (!shown.length) return Infinity;
     setStyle(this.host, 'top', `${o.top}px`);
+    let next = Infinity;
     for (const { slot, t } of shown) {
       let c = this.cards.get(slot);
       if (!c) this.cards.set(slot, (c = this.place(slot, o)));
-      if (c.els) this.paint(slot, c, t, o);
+      if (c.els) next = Math.min(next, this.paint(slot, c, t, o));
     }
+    return next;
   }
 
   /** A new card: the topmost spot clear of the others, if the player has one. */
@@ -227,13 +232,15 @@ export class CardView {
     return { els: { row, card, view, text, badge, label }, y, height, shown: '' };
   }
 
-  private paint(slot: Slot, c: Card, t: number, o: DrawOptions): void {
+  /** Returns video seconds until it next changes (see changeIn). */
+  private paint(slot: Slot, c: Card, t: number, o: DrawOptions): number {
     const { card, view, text, badge, label } = c.els!;
     const per = screenLines(o.p);
     const clamped = (i: number) => !!slot.items[i]!.cut && o.p.longLines > 0;
-    const frame = frameAt(slot, t, (i) => (clamped(i) ? 1 : Math.ceil(this.lines(slot.items[i]!, o) / per)), o.p.fadeMs / 1000);
+    const screens = (i: number) => (clamped(i) ? 1 : Math.ceil(this.lines(slot.items[i]!, o) / per));
+    const frame = frameAt(slot, t, screens, o.p.fadeMs / 1000);
     setHidden(card, !frame);
-    if (!frame) return;
+    if (!frame) return changeIn(slot, t, screens, o.p.fadeMs / 1000);
     const comment = slot.items[frame.item]!;
     const font = this.fontPx(o);
     const lh = font * LINE_HEIGHT;
@@ -265,6 +272,7 @@ export class CardView {
     setText(badge, n < 2 ? `+${slot.extra}` : `${frame.item + 1}/${n}${slot.extra ? ` +${slot.extra}` : ''}`);
     setHidden(label, !o.debug);
     setText(label, sourceLabel(slot));
+    return changeIn(slot, t, screens, o.p.fadeMs / 1000);
   }
 
   private make(cls: string, parent: Node): HTMLElement {

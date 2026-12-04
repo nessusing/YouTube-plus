@@ -34,12 +34,38 @@ export interface FlyDrawOptions {
   /** Top of the first lane. */
   top: number;
   debug?: boolean;
+  /** The video is playing (not paused or buffering): the strips move on their own (D-047). */
+  running?: boolean;
+  /** Playback speed. */
+  rate?: number;
+}
+
+/** Strips go in this long (real time) before they enter, so the 250 ms checks never miss one. */
+export const LOOKAHEAD_SEC = 0.5;
+/** Moving on their own, the strips may be this far from video time before they are put back. */
+const DRIFT_MS = 120;
+
+/** Put a strip's animation at video time `ms` into it; running, let it go and correct only real drift (seeks, stalls). */
+function sync(a: Animation, ms: number, running: boolean, rate: number): void {
+  if (a.playbackRate !== rate) a.playbackRate = rate;
+  const now = Number(a.currentTime ?? 0);
+  if (!running) {
+    if (a.playState !== 'paused') a.pause();
+    if (Math.abs(now - ms) > 0.5) a.currentTime = ms;
+    return;
+  }
+  if (a.playState !== 'running') {
+    a.play();
+    a.currentTime = ms;
+  } else if (Math.abs(now - ms) > DRIFT_MS) a.currentTime = ms;
 }
 
 export class FlyView {
   readonly host: HTMLElement;
   private readonly lanesEl: HTMLElement;
   private readonly els = new Map<string, HTMLElement>();
+  /** Each strip's move across, run by the browser (D-047). */
+  private readonly anims = new Map<string, Animation>();
   private plan?: { items: FlyItem[]; key: string; lanes: number[]; widths: number[]; maxSec: number };
   /** The strips' background as last written (F-01-AC10: not rewritten every frame). */
   private bg = '';
@@ -58,7 +84,9 @@ export class FlyView {
   /** Remove every comment (nothing to show). */
   clear(): void {
     for (const el of this.els.values()) el.remove();
+    for (const a of this.anims.values()) a.cancel();
     this.els.clear();
+    this.anims.clear();
   }
 
   draw(items: FlyItem[], t: number, o: FlyDrawOptions): void {
@@ -80,19 +108,25 @@ export class FlyView {
     }
 
     // Items are sorted by start; the ones on screen started within maxSec.
+    // Running, those about to enter go in already, waiting off the right edge.
+    const running = !!o.running;
+    const rate = o.rate ?? 1;
+    const until = t + (running ? LOOKAHEAD_SEC * rate : 0);
     let hi = items.length;
     let lo = 0;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
-      if (items[mid]!.start <= t) lo = mid + 1;
+      if (items[mid]!.start <= until) lo = mid + 1;
       else hi = mid;
     }
     const live = new Set<string>();
     for (let i = lo - 1; i >= 0 && items[i]!.start >= t - plan.maxSec; i--) {
       const it = items[i]!;
       const lane = plan.lanes[i]!;
-      const x = xAt(it, t, o.width);
-      if (lane < 0 || x + plan.widths[i]! <= 0 || x >= o.width) continue;
+      const w = plan.widths[i]!;
+      const sec = flySec(it, w, o.width);
+      if (lane < 0 || it.start + sec <= t) continue;
+      if (!running && it.start > t) continue;
       const id = `${it.c.id}@${it.start}`;
       let el = this.els.get(id);
       if (!el) {
@@ -104,12 +138,27 @@ export class FlyView {
         this.els.set(id, el);
       }
       live.add(id);
-      el.style.transform = `translate(${x.toFixed(1)}px, ${lane * laneH}px)`;
+      const y = lane * laneH;
+      if (typeof el.animate !== 'function') {
+        el.style.transform = `translate(${xAt(it, t, o.width).toFixed(1)}px, ${y}px)`;
+        continue;
+      }
+      let a = this.anims.get(id);
+      if (!a) {
+        // Right edge to fully out at the left, at its speed: xAt over time (F-12-AC13).
+        a = el.animate([{ transform: `translate(${o.width}px, ${y}px)` }, { transform: `translate(${-w}px, ${y}px)` }],
+          { duration: sec * 1000, easing: 'linear', fill: 'both' });
+        a.pause();
+        this.anims.set(id, a);
+      }
+      sync(a, (t - it.start) * 1000, running, rate);
     }
     for (const [id, el] of this.els) {
       if (live.has(id)) continue;
       el.remove();
       this.els.delete(id);
+      this.anims.get(id)?.cancel();
+      this.anims.delete(id);
     }
   }
 

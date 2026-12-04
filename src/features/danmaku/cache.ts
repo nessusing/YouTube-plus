@@ -3,7 +3,7 @@
 // cache.days; Gemini's placements outlive them, so after a refetch only new
 // comments go to Gemini.
 
-import { DANMAKU_CACHE_PREFIX } from '@/core/storage-usage';
+import { DANMAKU_CACHE_PREFIX, keysWithPrefix, USED_REFRESH_MS } from '@/core/storage-usage';
 import type { Placement } from './ai';
 import type { Comment, HeatSegment } from './comments';
 
@@ -59,11 +59,12 @@ const key = (videoId: string) => `${DANMAKU_CACHE_PREFIX}${videoId}`;
 export class DanmakuCache {
   constructor(private maxBytes: () => number) {}
 
-  /** The entry, fresh or not (see isFresh); marks it used. */
+  /** The entry, fresh or not (see isFresh); marks it used (not on every read: F-01-AC12). */
   async get(videoId: string): Promise<CacheEntry | undefined> {
     const k = key(videoId);
     const e = (await browser.storage.local.get(k))[k] as CacheEntry | undefined;
-    if (e) void browser.storage.local.set({ [k]: { ...e, used: Date.now() } }).catch(() => {});
+    const now = Date.now();
+    if (e && now - (e.used ?? 0) > USED_REFRESH_MS) void browser.storage.local.set({ [k]: { ...e, used: now } }).catch(() => {});
     return e;
   }
 
@@ -81,10 +82,12 @@ export class DanmakuCache {
     await this.set(videoId, { ...base, mine: [...(base.mine ?? []), c] });
   }
 
+  /** Least recently used out until it fits; entries are read only when it does not (F-01-AC12). */
   async trim(): Promise<void> {
-    const all = await browser.storage.local.get(null);
+    const { keys, bytes } = await keysWithPrefix(DANMAKU_CACHE_PREFIX);
+    if (bytes <= this.maxBytes()) return;
+    const all = await browser.storage.local.get(keys);
     const entries = Object.entries(all)
-      .filter(([k]) => k.startsWith(DANMAKU_CACHE_PREFIX))
       .map(([k, v]) => ({ key: k, used: (v as CacheEntry).used ?? 0, bytes: k.length + JSON.stringify(v).length }));
     const drop = evictKeys(entries, this.maxBytes());
     if (drop.length) await browser.storage.local.remove(drop);

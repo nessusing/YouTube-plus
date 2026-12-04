@@ -7,7 +7,7 @@
 // off itself when another video starts.
 
 import { queryPlayerDom } from '@/core/pip-doc';
-import { injectStyle, whenElement, type Toggleable } from '@/core/dom';
+import { injectStyle, playerChromeChanged, whenElement, type Toggleable } from '@/core/dom';
 import { t } from '@/core/i18n';
 import { LOOP_OFF_EVENT, LOOP_ON_EVENT } from './consts';
 import { SEL } from './selectors';
@@ -173,7 +173,7 @@ export function loopButton(): LoopButton {
     queued = true;
     requestAnimationFrame(ensure);
   };
-  const playerMo = new MutationObserver(schedule);
+  const playerMo = new MutationObserver((r) => playerChromeChanged(r) && schedule());
 
   return {
     enable() {

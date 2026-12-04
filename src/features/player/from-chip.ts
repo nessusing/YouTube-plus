@@ -124,12 +124,20 @@ export function startFromChip(): void {
   for (const e of ['yt-navigate-finish', 'yt-page-data-updated']) document.addEventListener(e, soon);
   // The bar is redrawn when YouTube answers a chip; the setting comes and goes.
   new MutationObserver(soon).observe(document.documentElement, { attributes: true, attributeFilter: [FROM_LABEL_ATTR] });
+  // The sidebar's own changes (one observer, moved along if YouTube replaces it).
+  const relMo = new MutationObserver(soon);
+  let rel: Element | null = null;
   const watchSidebar = () => {
-    const rel = document.querySelector('#secondary-inner > #related');
-    if (!rel) return false;
-    new MutationObserver(soon).observe(rel, { childList: true, subtree: true });
+    const now = document.querySelector('#secondary-inner > #related');
+    if (!now) return false;
+    if (now !== rel) {
+      rel = now;
+      relMo.disconnect();
+      relMo.observe(now, { childList: true, subtree: true });
+    }
     return true;
   };
+  document.addEventListener('yt-navigate-finish', watchSidebar);
   if (!watchSidebar()) {
     const mo = new MutationObserver(() => {
       if (watchSidebar()) mo.disconnect();

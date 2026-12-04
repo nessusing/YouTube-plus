@@ -100,25 +100,42 @@ export class Icon {
     this.btn.setAttribute('aria-disabled', String(s.state === 'unreadable' || s.state === 'paused'));
   }
 
-  attach(thumb: HTMLElement): void {
-    if (this.host.parentElement !== thumb) thumb.append(this.host);
-    this.alignToBadge(thumb);
+  /** Placed against its duration badge (false: not laid out yet, measure again later). */
+  aligned = false;
+
+  /** Into the thumbnail; true if it moved there (it needs measuring again). */
+  attach(thumb: HTMLElement): boolean {
+    if (this.host.parentElement === thumb) return false;
+    thumb.append(this.host);
+    this.aligned = false;
+    return true;
   }
 
   /**
    * Sit just above the duration badge, right edges lined up. The badge is
-   * placed differently in the grid and in the playlist panel (F-03-AC2), so measure.
+   * placed differently in the grid and in the playlist panel (F-03-AC2), so
+   * measure. Read-only: apply() writes, so many icons lay out once (F-01-AC11).
    */
-  private alignToBadge(thumb: HTMLElement): void {
-    const badge = thumb.querySelector<HTMLElement>('badge-shape, ytd-thumbnail-overlay-time-status-renderer #time-status');
+  measure(): { right?: number; bottom?: number } | undefined {
+    const thumb = this.host.parentElement;
+    const badge = thumb?.querySelector<HTMLElement>('badge-shape, ytd-thumbnail-overlay-time-status-renderer #time-status');
     const box = this.host.offsetParent;
-    if (!badge || !box) return;
+    if (!badge || !box) return undefined;
     const b = badge.getBoundingClientRect();
-    if (!b.width) return; // not laid out yet; the next rescan retries
+    if (!b.width) return undefined; // not laid out yet
     const r = box.getBoundingClientRect();
     const right = Math.round(r.right - b.right);
-    if (right >= 0 && right < 40) this.host.style.right = `${right}px`;
     const bottom = Math.round(r.bottom - b.top) + BADGE_GAP;
-    if (bottom >= 0 && bottom + ICON_SIZE <= r.height) this.host.style.bottom = `${bottom}px`;
+    return {
+      right: right >= 0 && right < 40 ? right : undefined,
+      bottom: bottom >= 0 && bottom + ICON_SIZE <= r.height ? bottom : undefined,
+    };
+  }
+
+  apply(m: { right?: number; bottom?: number } | undefined): void {
+    if (!m) return;
+    this.aligned = true;
+    if (m.right !== undefined) this.host.style.right = `${m.right}px`;
+    if (m.bottom !== undefined) this.host.style.bottom = `${m.bottom}px`;
   }
 }

@@ -4,7 +4,7 @@
 // when off, filled when on; a small dot blinks while working; dimmed when the
 // video has nothing to show.
 
-import { injectStyle, whenElement } from '@/core/dom';
+import { injectStyle, playerChromeChanged, whenElement } from '@/core/dom';
 import { playerTooltip, showAbove, type PlayerTooltip } from '@/features/player/tooltip';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -128,7 +128,7 @@ export function danmakuButton(onClick: () => void): DanmakuButton {
     queued = true;
     requestAnimationFrame(ensure);
   };
-  const mo = new MutationObserver(schedule);
+  const mo = new MutationObserver((r) => playerChromeChanged(r) && schedule());
 
   return {
     enable() {

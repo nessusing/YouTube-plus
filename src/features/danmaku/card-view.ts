@@ -136,6 +136,19 @@ interface Card {
   height: number;
   /** The comment drawn, to know when a rotating card moves on. */
   shown: string;
+  /** What its sizes and colours were last written for: unchanged, not written again (F-01-AC10). */
+  look?: string;
+}
+
+/** Write only what changed: an equal text still replaces the node, a DOM change for every observer. */
+function setText(el: HTMLElement, v: string): void {
+  if (el.textContent !== v) el.textContent = v;
+}
+function setStyle(el: HTMLElement, prop: 'top' | 'transform' | 'opacity', v: string): void {
+  if (el.style[prop] !== v) el.style[prop] = v;
+}
+function setHidden(el: HTMLElement, v: boolean): void {
+  if (el.hidden !== v) el.hidden = v;
 }
 
 export class CardView {
@@ -184,7 +197,7 @@ export class CardView {
     }
     this.sizes = sizes;
     if (!shown.length) return;
-    this.host.style.top = `${o.top}px`;
+    setStyle(this.host, 'top', `${o.top}px`);
     for (const { slot, t } of shown) {
       let c = this.cards.get(slot);
       if (!c) this.cards.set(slot, (c = this.place(slot, o)));
@@ -219,7 +232,7 @@ export class CardView {
     const per = screenLines(o.p);
     const clamped = (i: number) => !!slot.items[i]!.cut && o.p.longLines > 0;
     const frame = frameAt(slot, t, (i) => (clamped(i) ? 1 : Math.ceil(this.lines(slot.items[i]!, o) / per)), o.p.fadeMs / 1000);
-    card.hidden = !frame;
+    setHidden(card, !frame);
     if (!frame) return;
     const comment = slot.items[frame.item]!;
     const font = this.fontPx(o);
@@ -235,19 +248,23 @@ export class CardView {
       void text.offsetHeight; // start the next screen's scroll from here
       text.style.transition = '';
     }
-    this.style(card, o);
     const lines = Math.min(per, this.lines(comment, o));
-    view.style.height = `${lines * lh}px`;
-    card.style.paddingInline = lines === 1 ? PAD_ONE_LINE : PAD_LINES;
-    // A stadium up to two lines; taller cards keep the two-line corners.
-    card.style.borderRadius = lines > 2 ? `${lh + PAD_Y * font}px` : '999px';
-    text.style.transform = `translateY(${-frame.screen * per * lh}px)`;
-    card.style.opacity = String(frame.opacity);
+    const look = `${this.sizes}|${o.p.bgOpacity}|${comment.id}`;
+    if (c.look !== look) {
+      c.look = look;
+      this.style(card, o);
+      view.style.height = `${lines * lh}px`;
+      card.style.paddingInline = lines === 1 ? PAD_ONE_LINE : PAD_LINES;
+      // A stadium up to two lines; taller cards keep the two-line corners.
+      card.style.borderRadius = lines > 2 ? `${lh + PAD_Y * font}px` : '999px';
+    }
+    setStyle(text, 'transform', `translateY(${-frame.screen * per * lh}px)`);
+    setStyle(card, 'opacity', String(frame.opacity));
     const n = slot.items.length;
-    badge.hidden = n < 2 && !slot.extra;
-    badge.textContent = n < 2 ? `+${slot.extra}` : `${frame.item + 1}/${n}${slot.extra ? ` +${slot.extra}` : ''}`;
-    label.hidden = !o.debug;
-    label.textContent = sourceLabel(slot);
+    setHidden(badge, n < 2 && !slot.extra);
+    setText(badge, n < 2 ? `+${slot.extra}` : `${frame.item + 1}/${n}${slot.extra ? ` +${slot.extra}` : ''}`);
+    setHidden(label, !o.debug);
+    setText(label, sourceLabel(slot));
   }
 
   private make(cls: string, parent: Node): HTMLElement {

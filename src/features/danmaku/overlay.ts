@@ -18,6 +18,13 @@ import { type Slot, slotEnd } from './schedule';
 
 /** Space between the card and what it stays below. */
 const GAP_PX = 8;
+/**
+ * F-01-AC10: every frame only while a video plays under cards; otherwise this
+ * often, to notice the controls, a resize or another page (events wake it sooner).
+ */
+export const IDLE_MS = 250;
+/** What wakes the layer at once: playing, seeking, another page. */
+const WAKE_EVENTS = ['play', 'playing', 'seeked', 'ratechange', 'yt-navigate-finish', 'fullscreenchange'];
 
 export interface Overlay {
   enable(): void;
@@ -88,24 +95,56 @@ export function overlay(): Overlay {
     return flying.items;
   };
   let raf = 0;
+  let idle: ReturnType<typeof setTimeout> | undefined;
+  let on = false;
   let lastT = -1;
+  let search = '';
+  let here: string | null = null;
+  /** The watch page's video id, parsed once per URL. */
+  const videoHere = () => {
+    if (location.search !== search) {
+      search = location.search;
+      here = new URLSearchParams(search).get('v');
+    }
+    return here;
+  };
   /** After a seek into cards with too little of them left: not shown (F-12-AC12). */
   const skipped = new Set<Slot>();
 
   const hideCard = () => { if (display) view.draw([], { p: display, width: 0, height: 0, top: 0 }); };
 
-  const frame = () => {
-    raf = requestAnimationFrame(frame);
+  const run = () => {
+    raf = 0;
+    idle = undefined;
+    if (!on) return;
+    if (draw()) raf = requestAnimationFrame(run);
+    else idle = setTimeout(run, IDLE_MS);
+  };
+  /** Draw now (next frame) instead of at the next idle check. */
+  const wake = () => {
+    if (!on || raf) return;
+    clearTimeout(idle);
+    idle = undefined;
+    raf = requestAnimationFrame(run);
+  };
+  const onWake = (e: Event) => {
+    // Media events do not bubble: caught on the way down; only the player's video counts.
+    if (e.target instanceof HTMLMediaElement && !e.target.closest('#movie_player')) return;
+    wake();
+  };
+
+  /** One frame; true: something moves, draw the next frame too. */
+  const draw = (): boolean => {
     const player = playerToShow();
     const video = player?.querySelector('video');
     // The cards belong to one video; on the watch page the URL says which is on.
-    const here = new URLSearchParams(location.search).get('v');
+    const here = videoHere();
     if (style === 'panel') {
       hideCard();
       fly.clear();
       if (!player || !feed || here !== feed.videoId) {
         panel.host.remove();
-        return;
+        return false;
       }
       if (panel.host.parentElement !== player) {
         player.append(panel.host);
@@ -113,42 +152,51 @@ export function overlay(): Overlay {
       }
       const pr = player.getBoundingClientRect();
       panel.layout(pr.width);
-      return;
+      return false;
     }
     panel.host.remove();
     if (!player || !video || !display || !slots.length || here !== videoId) {
       hideCard();
       fly.clear();
-      return;
+      return false;
     }
     const t = video.currentTime;
+    const moving = !video.paused && !video.ended;
     if (style === 'fly') {
       hideCard();
       if (fly.host.parentElement !== player) player.append(fly.host);
       const pr = player.getBoundingClientRect();
       fly.draw(flyingNow(display), t, { p: display, width: pr.width, height: pr.height, top: topOf(player, pr), debug });
-      return;
+      return moving;
     }
     fly.clear();
     if (view.host.parentElement !== player) player.append(view.host);
-    const on = slotsAt(slots, t);
+    const atT = slotsAt(slots, t);
     if (Math.abs(t - lastT) > 1) {
       skipped.clear();
-      for (const slot of on) if (slotEnd(slot) - t < display.resumeMinSec) skipped.add(slot);
+      for (const slot of atT) if (slotEnd(slot) - t < display.resumeMinSec) skipped.add(slot);
     }
     lastT = t;
     const pr = player.getBoundingClientRect();
-    const shown = on.filter((slot) => !skipped.has(slot)).map((slot) => ({ slot, t: t - slot.start }));
+    const shown = atT.filter((slot) => !skipped.has(slot)).map((slot) => ({ slot, t: t - slot.start }));
     view.draw(shown, { p: display, width: pr.width, height: pr.height, top: topOf(player, pr), debug });
+    return moving;
   };
 
   return {
     enable() {
-      if (!raf) raf = requestAnimationFrame(frame);
+      if (on) return;
+      on = true;
+      for (const type of WAKE_EVENTS) document.addEventListener(type, onWake, true);
+      wake();
     },
     disable() {
+      on = false;
+      for (const type of WAKE_EVENTS) document.removeEventListener(type, onWake, true);
       cancelAnimationFrame(raf);
+      clearTimeout(idle);
       raf = 0;
+      idle = undefined;
       view.host.remove();
       fly.clear();
       fly.host.remove();
@@ -160,15 +208,18 @@ export function overlay(): Overlay {
     setSlots(id, s) {
       videoId = id;
       slots = s;
+      wake();
     },
     setDisplay(p, d, s) {
       display = p;
       debug = d;
       style = s;
+      wake();
     },
     setFeed(f) {
       feed = f;
       panel.setFeed(f);
+      wake();
     },
     feedChanged() {
       panel.update();

@@ -92,14 +92,23 @@ export function homeLayout(): HomeLayout {
     const w = grid?.clientWidth ?? 0;
     html.style.setProperty(PER_ROW_VAR, String(perRowFor(cur, w ? w - cur.gap : innerWidth)));
   }
-  // The grid comes and goes with navigation; watch the one on screen.
+  // The grid comes and goes with navigation; watch the one on screen. The
+  // whole document is watched only until it shows up (F-01-AC10); a page
+  // change looks again.
+  let watching = false;
   function findGrid(): void {
     const g = document.querySelector(GRID);
-    if (g === grid) return;
-    if (grid) sizeObs.unobserve(grid);
-    grid = g;
-    if (grid) sizeObs.observe(grid);
-    syncPerRow();
+    if (g !== grid) {
+      if (grid) sizeObs.unobserve(grid);
+      grid = g;
+      if (grid) sizeObs.observe(grid);
+      syncPerRow();
+    }
+    const want = !!cur && location.pathname === '/' && !grid?.isConnected;
+    if (want === watching) return;
+    watching = want;
+    if (want) domObs.observe(document.documentElement, { childList: true, subtree: true });
+    else domObs.disconnect();
   }
   let queued = false;
   const domObs = new MutationObserver(() => {
@@ -144,6 +153,7 @@ export function homeLayout(): HomeLayout {
         html.removeAttribute(HOME_SOUND_ATTR);
         html.style.removeProperty(PER_ROW_VAR);
         domObs.disconnect();
+        watching = false;
         sizeObs.disconnect();
         grid = null;
         hover(null);
@@ -163,7 +173,6 @@ export function homeLayout(): HomeLayout {
         document.addEventListener('mouseover', onOver, true);
         document.addEventListener('yt-navigate-finish', onNavigate);
         window.addEventListener('resize', onResize);
-        domObs.observe(document.documentElement, { childList: true, subtree: true });
       }
       findGrid();
       syncPerRow();

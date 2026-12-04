@@ -33,6 +33,26 @@ export function groupKeys(keys: string[]): Record<StorageCategory, string[]> {
   return out;
 }
 
+/** A cache's "last used" time is rewritten at most this often: each rewrite copies the whole entry (F-01-AC12). */
+export const USED_REFRESH_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * F-01-AC12: the keys under a prefix and their size, without reading their
+ * values (a cache can be megabytes). Falls back to reading all where the
+ * browser lacks getKeys / getBytesInUse.
+ */
+export async function keysWithPrefix(prefix: string): Promise<{ keys: string[]; bytes: number }> {
+  const local = browser.storage.local;
+  try {
+    const keys = (await local.getKeys()).filter((k) => k.startsWith(prefix));
+    return { keys, bytes: keys.length ? await local.getBytesInUse(keys) : 0 };
+  } catch {
+    const all = await local.get(null);
+    const keys = Object.keys(all).filter((k) => k.startsWith(prefix));
+    return { keys, bytes: keys.reduce((n, k) => n + k.length + JSON.stringify(all[k]).length, 0) };
+  }
+}
+
 export async function getStorageUsage(): Promise<StorageUsage> {
   const all = await browser.storage.local.get(null);
   const groups = groupKeys(Object.keys(all));

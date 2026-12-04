@@ -41,6 +41,9 @@ export class FlyView {
   private readonly lanesEl: HTMLElement;
   private readonly els = new Map<string, HTMLElement>();
   private plan?: { items: FlyItem[]; key: string; lanes: number[]; widths: number[]; maxSec: number };
+  /** The strips' background as last written (F-01-AC10: not rewritten every frame). */
+  private bg = '';
+  private top = '';
 
   constructor(private readonly doc: Document = document) {
     this.host = doc.createElement('div');
@@ -68,7 +71,13 @@ export class FlyView {
     // As many lanes as asked for (F-12-AC13), as far as the player has room.
     const lanes = Math.max(1, Math.min(Math.round(o.p.flyRows), Math.floor((o.height * MAX_AREA) / laneH)));
     const plan = this.planFor(items, o.width, font, lanes, !!o.debug);
-    this.lanesEl.style.transform = `translateY(${o.top}px)`;
+    const top = `translateY(${o.top}px)`;
+    if (top !== this.top) this.lanesEl.style.transform = this.top = top;
+    const bg = `rgba(8, 8, 8, ${o.p.bgOpacity})`;
+    if (bg !== this.bg) {
+      this.bg = bg;
+      for (const el of this.els.values()) el.style.background = bg;
+    }
 
     // Items are sorted by start; the ones on screen started within maxSec.
     let hi = items.length;
@@ -87,12 +96,13 @@ export class FlyView {
       const id = `${it.c.id}@${it.start}`;
       let el = this.els.get(id);
       if (!el) {
+        // Font size is in the plan's key: a new size clears every strip.
         el = this.strip(it, !!o.debug);
+        this.style(el, font);
+        el.style.background = bg;
         this.lanesEl.append(el);
         this.els.set(id, el);
       }
-      this.style(el, font);
-      el.style.background = `rgba(8, 8, 8, ${o.p.bgOpacity})`;
       live.add(id);
       el.style.transform = `translate(${x.toFixed(1)}px, ${lane * laneH}px)`;
     }

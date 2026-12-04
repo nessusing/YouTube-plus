@@ -6,7 +6,7 @@
 // the queue see nothing change. Minimized is remembered in storage.local: it
 // holds across reloads and the next time a miniplayer opens, in every tab.
 
-import { injectStyle, whenElement, type Toggleable } from '@/core/dom';
+import { injectStyle, playerChromeChanged, whenElement, type Toggleable } from '@/core/dom';
 import { t } from '@/core/i18n';
 import type { Logger } from '@/core/log';
 import { MINI_MIN_KEY, PIP_ATTR, PIP_CHANGE_EVENT } from './consts';
@@ -179,7 +179,7 @@ export function miniMinimize(log: Logger): MiniMinimize {
     queued = true;
     requestAnimationFrame(ensure);
   };
-  const playerMo = new MutationObserver(schedule);
+  const playerMo = new MutationObserver((r) => playerChromeChanged(r) && schedule());
   const appMo = new MutationObserver(() => render());
 
   const relabel = () => {

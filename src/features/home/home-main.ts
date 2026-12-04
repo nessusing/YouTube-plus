@@ -73,7 +73,7 @@ function startPreview(): void {
     wantSound: () => html.hasAttribute(HOME_SOUND_ATTR),
   });
   setInterval(() => {
-    if (!homeShown()) return;
+    if (document.hidden || !homeShown()) return;
     const p = document.querySelector<PlayerApi>(PLAYER);
     keeper.tick(p ? adapt(p) : undefined, performance.now());
   }, TICK_MS);

@@ -19,7 +19,7 @@
 // page fire only popstate; YouTube expands then only if the URL's video is the
 // one playing (otherwise it stays a miniplayer and loads that video).
 
-import { injectStyle, whenElement, type Toggleable } from '@/core/dom';
+import { injectStyle, playerChromeChanged, whenElement, type Toggleable } from '@/core/dom';
 import { t } from '@/core/i18n';
 import type { Logger } from '@/core/log';
 import { notify } from '@/core/notify';
@@ -591,7 +591,7 @@ export function pip(log: Logger): Pip {
     queued = true;
     requestAnimationFrame(ensure);
   };
-  const playerMo = new MutationObserver(schedule);
+  const playerMo = new MutationObserver((r) => playerChromeChanged(r) && schedule());
 
   return {
     enable() {

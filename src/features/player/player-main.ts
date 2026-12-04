@@ -131,14 +131,22 @@ export function startPlayerMain(): void {
     const v = p.querySelector('video');
     if (v) mo.observe(v, { attributes: true, attributeFilter: ['style'] });
   };
-  new MutationObserver(() => {
+  // Until the player shows up, look for it once a second, but only while it
+  // is ours to size: no endless polling on pages without one (F-01-AC10).
+  let poll: ReturnType<typeof setInterval> | undefined;
+  const findPlayer = () => {
     attach();
+    const want = !player?.isConnected && document.documentElement.hasAttribute('data-ytpp-mini-sized');
+    if (want && !poll) poll = setInterval(findPlayer, 1000);
+    if (!want && poll) {
+      clearInterval(poll);
+      poll = undefined;
+    }
+  };
+  new MutationObserver(() => {
+    findPlayer();
     schedule();
   }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-ytpp-mini-sized'] });
-  document.addEventListener('yt-navigate-finish', attach);
-  attach();
-  const poll = setInterval(() => {
-    attach();
-    if (player) clearInterval(poll);
-  }, 1000);
+  document.addEventListener('yt-navigate-finish', findPlayer);
+  findPlayer();
 }

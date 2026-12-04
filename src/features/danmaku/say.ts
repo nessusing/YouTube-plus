@@ -5,7 +5,7 @@
 // Keys typed into it stay there (the player would take k, f, m, space,
 // digits…); Enter sends. While it has focus or text, the control bar stays.
 
-import { injectStyle, whenElement } from '@/core/dom';
+import { injectStyle, playerChromeChanged, whenElement } from '@/core/dom';
 import { t } from '@/core/i18n';
 import { clock } from './preview';
 import { charCount, clip, fits, SAY_MAX, SayStamp } from './say-state';
@@ -293,7 +293,7 @@ export function danmakuSay(deps: SayDeps): DanmakuSay {
     queued = true;
     requestAnimationFrame(ensure);
   };
-  const mo = new MutationObserver(schedule);
+  const mo = new MutationObserver((r) => playerChromeChanged(r) && schedule());
 
   return {
     enable() {

@@ -2,7 +2,7 @@
 // (`tldr/cache/orig:<videoId>`). Summaries are in the video's own language
 // (F-04), so the extension's language is not part of the key.
 
-import { TLDR_CACHE_PREFIX } from '@/core/storage-usage';
+import { keysWithPrefix, TLDR_CACHE_PREFIX, USED_REFRESH_MS } from '@/core/storage-usage';
 import { evict, fresh, type CacheEntry } from './cache-rules';
 
 /** "orig" = the video's own language. Other keys are older formats (`<videoId>`, `<en|zh>:<videoId>`) and get dropped. */
@@ -18,8 +18,10 @@ export class SummaryCache {
 
   async get(videoId: string): Promise<CacheEntry | undefined> {
     const k = this.key(videoId);
-    const e = fresh((await browser.storage.local.get(k))[k] as CacheEntry | undefined, Date.now());
-    if (e) void browser.storage.local.set({ [k]: { ...e, used: Date.now() } });
+    const now = Date.now();
+    const e = fresh((await browser.storage.local.get(k))[k] as CacheEntry | undefined, now);
+    // Not on every read: each rewrite copies the whole entry (F-01-AC12).
+    if (e && now - e.used > USED_REFRESH_MS) void browser.storage.local.set({ [k]: { ...e, used: now } });
     return e;
   }
 
@@ -44,17 +46,17 @@ export class SummaryCache {
     await browser.storage.local.remove(this.key(videoId));
   }
 
-  /** LRU down to the configured size (also called when the limit changes). */
+  /** LRU down to the configured size (also called when the limit changes); entries are read only when over it (F-01-AC12). */
   async trim(): Promise<void> {
-    const all = await browser.storage.local.get(null);
-    const entries: Record<string, CacheEntry> = {};
-    const legacy: string[] = []; // older key formats, never read again
-    for (const [k, v] of Object.entries(all)) {
-      if (!k.startsWith(TLDR_CACHE_PREFIX)) continue;
-      if (k.startsWith(KEY_PREFIX)) entries[k] = v as CacheEntry;
-      else legacy.push(k);
+    const { keys, bytes } = await keysWithPrefix(TLDR_CACHE_PREFIX);
+    const legacy = keys.filter((k) => !k.startsWith(KEY_PREFIX)); // older key formats, never read again
+    const max = await this.maxBytes();
+    let drop = legacy;
+    if (bytes > max) {
+      const current = keys.filter((k) => k.startsWith(KEY_PREFIX));
+      const entries = (current.length ? await browser.storage.local.get(current) : {}) as Record<string, CacheEntry>;
+      drop = [...legacy, ...evict(entries, max)];
     }
-    const drop = [...legacy, ...evict(entries, await this.maxBytes())];
     if (drop.length) await browser.storage.local.remove(drop);
   }
 }

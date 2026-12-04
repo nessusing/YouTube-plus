@@ -35,3 +35,30 @@ export interface Toggleable {
   enable(): void;
   disable(): void;
 }
+
+/**
+ * Player parts whose DOM changes many times a second (clock, progress,
+ * captions, tooltips) and never hold an element our buttons are placed by.
+ */
+const BUSY_PLAYER_PARTS = [
+  '.ytp-time-display', '.ytp-progress-bar-container', '.ytp-chapter-container', '.ytp-caption-window-container',
+  '.ytp-tooltip', '.ytp-storyboard-framepreview', '.ytp-bezel', '.ytp-spinner', '.ytp-ad-module',
+].join(', ');
+
+/** Our own custom elements (tooltips, layers). Our buttons do count: one is placed by another (F-21 after F-12). */
+const ours = (n: Element) => n.tagName.startsWith('YTPP-');
+
+/**
+ * F-01-AC10: whether player DOM changes may have moved or dropped one of our
+ * buttons: elements added or removed outside the busy parts. Text ticking,
+ * captions and our own additions do not count, so playback wakes nothing.
+ */
+export function playerChromeChanged(records: MutationRecord[]): boolean {
+  for (const r of records) {
+    const target = r.target instanceof Element ? r.target : r.target.parentElement;
+    if (!target || target.closest(BUSY_PLAYER_PARTS)) continue;
+    for (const n of r.removedNodes) if (n instanceof Element) return true;
+    for (const n of r.addedNodes) if (n instanceof Element && !ours(n)) return true;
+  }
+  return false;
+}

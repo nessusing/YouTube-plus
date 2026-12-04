@@ -65,6 +65,9 @@ function syncBackground(): void {
   if (bg && bg !== 'rgba(0, 0, 0, 0)') document.documentElement.style.setProperty(BG_VAR, bg);
 }
 
+/** How often it checks while not moving the list (F-01-AC10). */
+export const IDLE_MS = 250;
+
 export interface RelatedScroll extends Toggleable {
   setSpeed(pxPerSec: number): void;
 }
@@ -93,6 +96,7 @@ export function relatedScroll(log: Logger): RelatedScroll {
     if (b) b.scrollTop = 0;
     plan?.reset();
     clickedMore = false;
+    wake();
   };
 
   const loop = (b: HTMLElement) => {
@@ -107,28 +111,58 @@ export function relatedScroll(log: Logger): RelatedScroll {
       setTimeout(() => {
         b.style.transition = '';
         fading = false;
+        wake();
       }, FADE_MS);
     }, FADE_MS);
   };
 
-  const frame = (now: number) => {
-    raf = requestAnimationFrame(frame);
-    if (!plan || fading) return;
+  /**
+   * F-01-AC10: every frame only while it is moving the list; off the watch
+   * page, hovered, a menu open, fading or waiting at the end: a check this often.
+   */
+  let idle: ReturnType<typeof setTimeout> | undefined;
+  const run = () => {
+    raf = 0;
+    idle = undefined;
+    if (!plan) return;
+    if (step(performance.now())) raf = requestAnimationFrame(run);
+    else idle = setTimeout(run, IDLE_MS);
+  };
+  const wake = () => {
+    if (!plan || raf) return;
+    clearTimeout(idle);
+    idle = undefined;
+    raf = requestAnimationFrame(run);
+  };
+
+  /** One step; true: it moved, step again next frame. */
+  const step = (now: number): boolean => {
+    if (!plan || fading) return false;
     const b = box();
-    if (!active(b)) return plan.reset();
+    if (!active(b)) {
+      plan.reset();
+      return false;
+    }
     // Hovered (F-24-AC3) or a menu open: hold still; the clock restarts after.
-    if (document.querySelector(RELATED_SCROLL_SEL.secondary)?.matches(':hover') || popupOpen()) return plan.reset();
+    if (document.querySelector(RELATED_SCROLL_SEL.secondary)?.matches(':hover') || popupOpen()) {
+      plan.reset();
+      return false;
+    }
     const more = b.querySelector<HTMLElement>(RELATED_SCROLL_SEL.showMore);
-    const step = plan.tick({ top: b.scrollTop, height: b.scrollHeight, client: b.clientHeight, loading: !!b.querySelector(RELATED_SCROLL_SEL.continuation) }, now);
-    if (step.kind === 'move') b.scrollTop = step.top;
-    else if (step.kind === 'wait' && !clickedMore && more?.offsetParent) {
+    const s = plan.tick({ top: b.scrollTop, height: b.scrollHeight, client: b.clientHeight, loading: !!b.querySelector(RELATED_SCROLL_SEL.continuation) }, now);
+    if (s.kind === 'move') {
+      b.scrollTop = s.top;
+      return true;
+    }
+    if (s.kind === 'wait' && !clickedMore && more?.offsetParent) {
       // Some layouts stop at a "Show more" button instead of loading on scroll.
       clickedMore = true;
       more.click();
-    } else if (step.kind === 'loop') {
+    } else if (s.kind === 'loop') {
       log.debug('related: back to the top');
       loop(b);
     }
+    return false;
   };
 
   // Another filter chip (ours or YouTube's) or another video: start over (F-24-AC5).
@@ -147,11 +181,16 @@ export function relatedScroll(log: Logger): RelatedScroll {
       document.addEventListener('yt-navigate-finish', syncBackground);
       document.addEventListener('click', onClick, true);
       document.addEventListener('yt-navigate-finish', toTop);
-      raf = requestAnimationFrame(frame);
+      document.addEventListener('mouseleave', wake, true);
+      wake();
     },
     disable() {
       if (!plan) return;
       cancelAnimationFrame(raf);
+      clearTimeout(idle);
+      raf = 0;
+      idle = undefined;
+      document.removeEventListener('mouseleave', wake, true);
       document.removeEventListener('click', onClick, true);
       document.removeEventListener('yt-navigate-finish', toTop);
       removeStyle?.();

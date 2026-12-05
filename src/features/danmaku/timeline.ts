@@ -103,6 +103,22 @@ export function mergeTimeline(old: Slot[], next: Slot[], now: number, layout: La
   return [...kept, ...fresh].sort(byStart);
 }
 
+/** A slot for one comment, shaped for the style. */
+export function singleSlot(c: Comment, kind: SlotKind, d: DanmakuParams['display'], style: TimelineStyle, start = 0, more: Partial<Slot> = {}): Slot {
+  if (style === 'card') return { start, kind, items: [c], durs: [durOf(c, d)], extra: 0, ...more };
+  const fly = flyMetrics(c, d);
+  return { start, kind, items: [c], durs: [(1 + fly.w) * fly.cross], extra: 0, fly, ...more };
+}
+
+/**
+ * F-21-AC3, AC11: the slot a danmaku just posted shows in now, as the style
+ * draws it (long ones cut or kept whole: ours is never hidden).
+ */
+export function postedSlot(c: Comment, d: DanmakuParams['display'], style: TimelineStyle): Slot {
+  const shown = fitLong(c, d, style, false) ?? c;
+  return singleSlot(shown, 'stamp', d, style, 0, { moment: c.stamps[0]?.sec });
+}
+
 /**
  * AI mode's confident times into the free rows. Cards: each row in turn takes
  * its best-scoring set. Flying lanes are not simple intervals: best score first.
@@ -156,12 +172,7 @@ export function planTimeline(i: TimelineInput, mode: Mode, p: DanmakuParams, sty
     else stats.tooLong++;
   }
 
-  /** A slot for one comment, shaped for the style. */
-  const single = (c: Comment, kind: SlotKind, start = 0, more: Partial<Slot> = {}): Slot => {
-    if (style === 'card') return { start, kind, items: [c], durs: [durOf(c, d)], extra: 0, ...more };
-    const fly = flyMetrics(c, d);
-    return { start, kind, items: [c], durs: [(1 + fly.w) * fly.cross], extra: 0, fly, ...more };
-  };
+  const single = (c: Comment, kind: SlotKind, start = 0, more: Partial<Slot> = {}): Slot => singleSlot(c, kind, d, style, start, more);
 
   const stamped = i.comments.filter((c) => c.stamps.length && shown.has(c.id));
   // Grouped from the whole comments (a cut one must still count as contents), then shown cut.

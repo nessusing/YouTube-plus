@@ -13,8 +13,8 @@ import { type CacheEntry, type DanmakuCache, isFresh, withMine } from './cache';
 import { type Comment, type HeatSegment, lean } from './comments';
 import { promptOf } from './params';
 import type { MainRpc } from './rpc';
-import type { Slot } from './schedule';
-import { fetchLimit, layoutOf, type Mode, mergeTimeline, modeOf, planVideo, prepareComments } from './timeline';
+import { pinBack, pinSlot, type Slot, slotEnd } from './schedule';
+import { fetchLimit, layoutOf, type Mode, mergeTimeline, modeOf, planVideo, postedSlot, prepareComments } from './timeline';
 
 export interface SessionDeps {
   rpc: MainRpc;
@@ -48,6 +48,8 @@ export class Session {
   /** When the comments were fetched (kept when only Gemini's results are added). */
   private fetchedAt = Date.now();
   slots: Slot[] = [];
+  /** Just posted from here, shown now whatever else is on (F-21-AC3, AC11; D-048). */
+  private pins: Slot[] = [];
   /** The style `slots` were laid out for. */
   private style: 'card' | 'fly' = 'card';
   /** Gemini's verdicts, by comment id. */
@@ -169,6 +171,7 @@ export class Session {
     this.comments = withMine(this.comments, [c]);
     if (this.phase === 'none' || this.phase === 'error') this.phase = 'ready';
     this.rebuild();
+    this.pin(c);
     await this.save();
   }
 
@@ -177,6 +180,25 @@ export class Session {
     this.comments = withMine(this.comments, [c]);
     if (this.phase === 'none' || this.phase === 'error') this.phase = 'ready';
     this.rebuild();
+    this.pin(c);
+  }
+
+  /**
+   * D-048: what was just posted shows now, even with every row taken; unless
+   * the timeline already has it on screen at this moment. Later, from the
+   * cache, it is laid out like any other.
+   */
+  private pin(c: Comment): void {
+    const now = this.now();
+    const on = this.slots.some((s) => s.start <= now && now < slotEnd(s) && s.items[0]?.id === c.id);
+    if (on) return;
+    const d = this.deps.settings().danmaku.params.display;
+    const video = document.querySelector<HTMLVideoElement>('#movie_player video');
+    const cut = this.style === 'card' ? (video && !video.paused ? d.fadeMs / 1000 : 0) : undefined;
+    const r = pinSlot(this.slots, postedSlot(c, d, this.style), now, layoutOf(d, this.style), cut);
+    this.slots = r.slots;
+    this.pins.push(r.pinned);
+    this.deps.changed(this);
   }
 
   /** Where the player is in this video (0 when another one is on). */
@@ -190,13 +212,21 @@ export class Session {
     const d = this.deps.settings().danmaku;
     const style = d.style === 'fly' ? 'fly' : 'card';
     // The two styles share the screen differently: nothing carries over.
-    if (style !== this.style) this.slots = [];
+    if (style !== this.style) {
+      this.slots = [];
+      this.pins = [];
+    }
     this.style = style;
+    const now = this.now();
+    this.pins = this.pins.filter((p) => slotEnd(p) > now);
+    const layout = layoutOf(d.params.display, style);
     const next = planVideo({
       videoId: this.videoId, duration: this.info.duration, total: this.total, comments: this.comments,
       heatmap: this.heatmap, placements: this.placements, aiFailed: !!this.aiFailed,
     }, d).slots;
-    this.slots = mergeTimeline(this.slots, next, this.now(), layoutOf(d.params.display, style));
+    this.slots = mergeTimeline(this.slots, next, now, layout);
+    // A pin not started yet (waiting for a fade or a lane) is not kept by the merge: put it back.
+    for (const p of this.pins) if (!this.slots.includes(p)) this.slots = pinBack(this.slots, p, now, layout);
     this.deps.changed(this);
   }
 

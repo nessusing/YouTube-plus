@@ -129,3 +129,61 @@ describe('F-21-AC11 the preview of one without a timestamp', () => {
     expect(on(session)).toHaveLength(1);
   });
 });
+
+describe('F-21-AC3 F-21-AC11 what was just posted shows, even with every row taken (D-048)', () => {
+  /** The player at `t`, paused or not. */
+  function at(t: number, paused: boolean) {
+    history.replaceState(null, '', '/watch?v=vid');
+    document.body.innerHTML = '<div id="movie_player"><video></video></div>';
+    const v = document.querySelector('video')!;
+    Object.defineProperty(v, 'currentTime', { value: t, configurable: true });
+    Object.defineProperty(v, 'paused', { value: paused, configurable: true });
+  }
+  const showing = (s: Session, t: number) => s.slots.filter((x) => x.start <= t && t < x.start + x.durs.reduce((a, b) => a + b, 0));
+  /** A moment a fetched comment's card is on screen. */
+  const busy = (s: Session) => {
+    const x = s.slots.find((x) => x.durs[0]! > 1.4 && !x.items.some((c) => c.mine))!;
+    if (!x) throw new Error(JSON.stringify(s.slots.map((y) => [y.start, y.durs])));
+    return x.start + 1;
+  };
+
+  it('F-21-AC3 typed a while ago and sent while another card is up: it shows now, the other one gives way', async () => {
+    const { session } = setup();
+    at(0, true);
+    await session.run();
+    const t = busy(session);
+    at(t, false);
+    const other = showing(session, t)[0]!;
+    // Typing started 6 s before it went out.
+    await session.addMine(comment(`0:${String(Math.floor(t - 6)).padStart(2, '0')} mine`, { id: 'mine-1', mine: true }));
+    const shown = session.slots.find((x) => x.items.some((c) => c.id === 'mine-1') && x.pinned)!;
+    expect(shown.start).toBeCloseTo(t + 0.25);
+    expect(other.start + other.durs.reduce((a, b) => a + b)).toBeCloseTo(t + 0.25);
+    // Laid out again (settings, more comments): it stays.
+    session.settingsChanged();
+    expect(session.slots).toContain(shown);
+  });
+
+  it('F-21-AC11 paused, one sent without a moment shows at once', async () => {
+    const { session } = setup();
+    at(0, true);
+    await session.run();
+    const t = busy(session);
+    at(t, true);
+    session.addPreview(comment('no time', { id: 'mine-2', mine: true, stamps: [{ sec: Math.floor(t), start: 0, len: 0 }] }));
+    expect(showing(session, t).map((x) => x.items[0]!.id)).toEqual(['mine-2']);
+  });
+
+  it('F-21-AC3 flying: it goes in a lane at once', async () => {
+    const { session, set } = setup();
+    set((s) => { s.danmaku.style = 'fly'; s.danmaku.params.display.flyRows = 1; });
+    at(0, true);
+    await session.run();
+    const t = busy(session);
+    at(t, false);
+    await session.addMine(comment('0:05 mine', { id: 'mine-1', mine: true }));
+    const shown = session.slots.find((x) => x.items.some((c) => c.id === 'mine-1') && x.pinned)!;
+    expect(shown.fly).toBeDefined();
+    expect(shown.start).toBeGreaterThanOrEqual(t);
+  });
+});

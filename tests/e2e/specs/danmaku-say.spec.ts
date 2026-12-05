@@ -385,4 +385,70 @@ test.describe('danmaku input', () => {
     await page.keyboard.press('Enter');
     await expect.poll(() => sent).toEqual([expect.stringMatching(/third one$/)]);
   });
+
+  test('F-21-AC3 with the only row taken by another card, ours shows at once and the other gives way (D-048)', async ({ page, open, ctx }) => {
+    // Someone's card from 0:05 fills the one row (the default) past 0:10: three lines stay 10 s.
+    // A moment of its own (not grouped with ours at 0:10), so before D-048 ours waited past 0:15 and was dropped.
+    const now = Date.now();
+    const text = '0:05 someone else was here first and wrote quite a long comment about this part, long enough for three lines';
+    const other = { id: 'Ugxe2eOther', text, author: '@someone', likes: 5, replies: 0, ageDays: 3,
+      stamps: [{ sec: 5, start: 0, len: 4 }], images: [], hasLink: false };
+    await storageSet(ctx, 'local', { [CACHE(VID)]: { t: now, used: now, total: 1, heatmap: [], comments: [other], complete: true, placements: {} } });
+    await fakeCreate(page);
+    await watch(page, open);
+    await pauseAt(page, 10.5);
+    const cards = () => page.evaluate(() => [...document.querySelector('#movie_player .ytpp-dm-layer')?.shadowRoot?.querySelectorAll<HTMLElement>('.card:not(.measure)') ?? []]
+      .filter((c) => !c.hidden).map((c) => c.textContent ?? ''));
+    await expect.poll(cards).toEqual([expect.stringContaining('someone else was here first')]);
+    await showBar(page);
+    await page.locator(INPUT).click();
+    await page.keyboard.type('e2e mine too');
+    await page.keyboard.press('Enter');
+    await expect(page.locator(INPUT)).toHaveValue('');
+    await expect.poll(cards).toEqual([expect.stringContaining('e2e mine too')]);
+  });
+
+  test('F-21-AC12 Enter on nothing in particular puts the focus in the input; on YouTube\'s buttons it stays theirs', async ({ page, open, ctx }) => {
+    const state = () => page.evaluate(() => {
+      const v = document.querySelector('video')!;
+      return { paused: v.paused, t: Math.round(v.currentTime), fs: !!document.fullscreenElement, muted: v.muted, url: location.href,
+        theater: document.querySelector('ytd-watch-flexy')!.hasAttribute('theater') };
+    });
+    const focusOn = (sel: string | null) => page.evaluate((sel) => {
+      (document.activeElement as HTMLElement | null)?.blur();
+      if (sel) document.querySelector<HTMLElement>(sel)!.focus();
+    }, sel);
+
+    // Official first (D-022): without the input, Enter on the page or the player does nothing.
+    await setDanmaku(ctx, true, false);
+    await watch(page, open);
+    await pauseAt(page, 10);
+    await expect(page.locator(SAY)).toHaveCount(0);
+    const before = await state();
+    for (const sel of [null, '#movie_player']) {
+      await focusOn(sel);
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(800);
+      expect(await state(), `Enter on ${sel ?? 'the page'}`).toEqual(before);
+    }
+
+    // With the input: Enter puts the focus there, nothing else happens.
+    await setDanmaku(ctx, true, true);
+    await expect(page.locator(SAY)).toBeVisible();
+    for (const sel of [null, '#movie_player']) {
+      await focusOn(sel);
+      await page.keyboard.press('Enter');
+      await expect(page.locator(INPUT), `Enter on ${sel ?? 'the page'}`).toBeFocused();
+      expect(await state()).toEqual(before);
+    }
+    // Typing goes on in the input; Enter there sends as before (F-21-AC6), not refocuses.
+    await page.keyboard.type('x');
+    await expect(page.locator(INPUT)).toHaveValue('x');
+
+    // On YouTube's own button, Enter is the button's.
+    await focusOn('#movie_player .ytp-play-button');
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await state()).paused).toBe(false);
+    await expect(page.locator(INPUT)).not.toBeFocused();
+  });
 });

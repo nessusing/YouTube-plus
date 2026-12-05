@@ -20,6 +20,8 @@ export interface FlyItem {
   row: number;
   kind: SlotKind;
   conf?: number;
+  /** Just posted (D-048): takes its lane whatever is there. */
+  pinned?: boolean;
 }
 
 /** Space between comments in a lane, in em. */
@@ -71,7 +73,7 @@ export function flyItems(slots: Slot[], p: DisplayParams): FlyItem[] {
   for (const s of slots) {
     let at = s.start;
     s.items.forEach((c, i) => {
-      out.push({ c, start: at, cross: s.fly?.cross ?? flyMetrics(c, p).cross, row: s.row ?? 0, kind: s.kind, conf: s.conf });
+      out.push({ c, start: at, cross: s.fly?.cross ?? flyMetrics(c, p).cross, row: s.row ?? 0, kind: s.kind, conf: s.conf, ...(s.pinned ? { pinned: true } : {}) });
       at += s.durs[i] ?? 0;
     });
   }
@@ -92,8 +94,9 @@ export const flySec = (it: Pick<FlyItem, 'cross'>, w: number, width: number): nu
  * the lane the timeline gave it if free, else the first free one, else -1 (not
  * drawn). Free: the item neither enters before the last comment there has fully
  * come in (plus the gap) nor, being faster, catches up with any in that lane.
+ * One just posted (D-048) takes the lane it was given, free or not.
  */
-export function assignLanes(items: (Pick<FlyItem, 'start' | 'cross'> & { row?: number })[], widths: number[], width: number, lanes: number, gapPx: number): number[] {
+export function assignLanes(items: (Pick<FlyItem, 'start' | 'cross'> & { row?: number; pinned?: boolean })[], widths: number[], width: number, lanes: number, gapPx: number): number[] {
   const inLane: { start: number; cross: number; w: number }[][] = Array.from({ length: Math.max(1, lanes) }, () => []);
   return items.map((it, i) => {
     const w = widths[i] ?? 0;
@@ -111,7 +114,7 @@ export function assignLanes(items: (Pick<FlyItem, 'start' | 'cross'> & { row?: n
       });
     };
     const want = it.row ?? 0;
-    let l = want < inLane.length && free(want) ? want : -1;
+    let l = want < inLane.length && (it.pinned || free(want)) ? want : -1;
     for (let k = 0; l < 0 && k < inLane.length; k++) if (free(k)) l = k;
     if (l >= 0) inLane[l]!.push({ start: it.start, cross: it.cross, w });
     return l;

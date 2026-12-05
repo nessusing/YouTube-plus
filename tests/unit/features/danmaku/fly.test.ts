@@ -69,6 +69,16 @@ describe('assignLanes', () => {
     expect(assignLanes([{ start: 0, cross: 10, row: 5 }], [200], W, 2, 20)).toEqual([0]);
   });
 
+  it('F-21-AC3 one just posted takes its lane even when it is not free', () => {
+    expect(assignLanes([{ start: 0, cross: 10, row: 0 }, { start: 1, cross: 10, row: 0, pinned: true }], [400, 100], W, 1, 20)).toEqual([0, 0]);
+    // What comes after keeps clear of it.
+    expect(assignLanes([{ start: 0, cross: 10, row: 0, pinned: true }, { start: 1, cross: 10 }], [400, 100], W, 1, 20)).toEqual([0, -1]);
+  });
+
+  it('F-21-AC3 flyItems carries the mark', () => {
+    expect(flyItems([{ ...slot(1, ['mine'], [3]), pinned: true }, slot(2, ['other'], [3])], P).map((i) => !!i.pinned)).toEqual([true, false]);
+  });
+
   it('F-12-AC13 reuses a lane once its comments have left the screen', () => {
     expect(assignLanes([{ start: 0, cross: 2 }, { start: 30, cross: 20 }], [5000, 100], W, 1, 20)).toEqual([0, 0]);
   });

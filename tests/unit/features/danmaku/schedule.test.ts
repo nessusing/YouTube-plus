@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Candidate, cardLayout, fillIdle, pickBest, placeStamps, replayOver, type Slot, Tracks } from '@/features/danmaku/schedule';
+import { type Candidate, cardLayout, fillIdle, pickBest, pinSlot, placeStamps, replayOver, type Slot, Tracks } from '@/features/danmaku/schedule';
 import { comment } from './helpers';
 
 const slot = (name: string, start: number, ...durs: number[]): Slot => ({ start, kind: 'stamp', items: durs.map((_, k) => comment(`${name}${k}`)), durs, extra: 0 });
@@ -71,5 +71,68 @@ describe('fillIdle', () => {
     const long = { ...slot('L', 0, 28), kind: 'ambient' as const }; // longer than both stretches (24.5 s, 27.5 s)
     const r = fillIdle([slot('S', 30, 2)], [long, ...pool], base);
     expect(names(r)).toEqual(['P1', 'S', 'P2']);
+  });
+});
+
+describe('pinSlot (D-048)', () => {
+  const mine = (dur = 2): Slot => ({ ...slot('mine', 0, dur), moment: 10 });
+  const layout1 = cardLayout(1, 0.5);
+
+  it('F-21-AC3 a free row takes what was just posted at once', () => {
+    const r = pinSlot([slot('old', 2, 3)], mine(), 10, cardLayout(2, 0.5), 0.25);
+    expect(r.pinned).toMatchObject({ start: 10, row: 0, pinned: true });
+  });
+
+  it('F-21-AC3 with every row taken, the card up longest fades out early and ours follows', () => {
+    const a = { ...slot('a', 8, 5), row: 0 };
+    const b = { ...slot('b', 9, 5), row: 1 };
+    const r = pinSlot([a, b], mine(), 10, cardLayout(2, 0.5), 0.25);
+    expect(r.pinned).toMatchObject({ start: 10.25, row: 0 });
+    // Cut in place (the drawn card keeps its spot), ending as ours begins.
+    expect(r.slots).toContain(a);
+    expect(a.start + a.durs.reduce((x, y) => x + y)).toBeCloseTo(10.25);
+    expect(b.durs).toEqual([5]);
+  });
+
+  it('F-21-AC3 paused, the cut is at once', () => {
+    const a = slot('a', 8, 5);
+    const r = pinSlot([a], mine(), 10, layout1, 0);
+    expect(r.pinned.start).toBe(10);
+    expect(a.durs).toEqual([2]);
+  });
+
+  it('F-21-AC3 a rotating card cut short drops the comments it had not reached', () => {
+    const a = slot('rot', 8, 2, 2, 2);
+    a.extra = 3;
+    pinSlot([a], mine(), 9, layout1, 0);
+    expect(a.items).toHaveLength(1);
+    expect(a.durs).toEqual([1]);
+    expect(a.extra).toBe(0);
+  });
+
+  it('F-21-AC3 cards not started yet in its way go; others and later ones stay', () => {
+    const r = pinSlot([slot('soon', 11, 2), slot('later', 20, 2)], mine(), 10, layout1, 0.25);
+    expect(names(r.slots)).toEqual(['mine', 'later']);
+  });
+
+  it('F-21-AC3 a copy of it for the same moment does not show as well', () => {
+    const copy: Slot = { ...slot('x', 14, 2), items: [mine().items[0]!], moment: 10, row: 0 };
+    const r = pinSlot([copy], mine(), 12, cardLayout(2, 0.5), 0.25);
+    expect(r.slots).toEqual([r.pinned]);
+  });
+
+  it('F-21-AC3 right after a card ended it does not wait out the gap', () => {
+    expect(pinSlot([slot('a', 8, 1.9)], mine(), 10, layout1, 0.25).pinned.start).toBe(10);
+  });
+
+  it('F-21-AC3 flying: never cut; the lane that lets it in soonest', () => {
+    const fly = (name: string, start: number, row: number): Slot => ({ ...slot(name, start, 10), row, fly: { cross: 8, w: 0.25 } });
+    const lanes = { rows: 2, after: (p: Slot) => p.start + 3, before: (_: Slot, n: Slot) => n.start - 3 };
+    const a = fly('a', 9.5, 0);
+    const b = fly('b', 8, 1);
+    const r = pinSlot([a, b], { ...fly('mine', 0, 0), moment: 10 }, 10, lanes);
+    expect(r.pinned).toMatchObject({ start: 11, row: 1 });
+    expect(a.durs).toEqual([10]);
+    expect(b.durs).toEqual([10]);
   });
 });

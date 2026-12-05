@@ -4,6 +4,7 @@
 // its right.
 // Keys typed into it stay there (the player would take k, f, m, space,
 // digits…); Enter sends. While it has focus or text, the control bar stays.
+// Enter elsewhere on the page, on nothing that takes it, puts the focus in it.
 
 import { injectStyle, playerChromeChanged, whenElement } from '@/core/dom';
 import { t } from '@/core/i18n';
@@ -65,6 +66,18 @@ export interface DanmakuSay {
   reset(): void;
   /** Something it shows changed (the send limit, from another tab too). */
   refresh(): void;
+}
+
+/** What takes Enter itself. */
+const INTERACTIVE = 'a[href], button, input, textarea, select, [contenteditable=""], [contenteditable="true"], [role]';
+
+/** F-21-AC12: is the focus on nothing that takes Enter: the page, or the player but none of its controls? */
+export function idle(target: EventTarget | undefined): boolean {
+  if (!(target instanceof Element) || target === document.body || target === document.documentElement) return true;
+  const player = target.closest('#movie_player');
+  if (!player) return false;
+  const hit = target.closest(INTERACTIVE);
+  return !hit || !player.contains(hit) || hit === player;
 }
 
 export function danmakuSay(deps: SayDeps): DanmakuSay {
@@ -176,13 +189,32 @@ export function danmakuSay(deps: SayDeps): DanmakuSay {
    * aimed at the input are stopped on window, before that.
    */
   const onKey = (e: Event) => {
-    if (!box || !box.contains(e.composedPath()[0] as Node)) return;
+    if (!box) return;
+    if (!box.contains(e.composedPath()[0] as Node)) {
+      enterFocus(e as KeyboardEvent);
+      return;
+    }
     e.stopPropagation();
     const k = e as KeyboardEvent;
     if (k.type === 'keydown' && k.key === 'Enter' && !k.isComposing && e.composedPath()[0] === input) {
       e.preventDefault();
       void send();
     }
+  };
+
+  /**
+   * F-21-AC12: Enter with the focus on nothing in particular (the page, the
+   * video) puts it in the input; YouTube does nothing with that Enter
+   * (measured: tests/e2e danmaku-say). On its own buttons, links and fields
+   * Enter stays theirs.
+   */
+  const enterFocus = (k: KeyboardEvent) => {
+    if (k.type !== 'keydown' || k.key !== 'Enter' || k.isComposing || k.repeat || k.ctrlKey || k.altKey || k.metaKey || k.shiftKey) return;
+    if (!box || !shown || box.hidden || blocked || !box.getClientRects().length) return;
+    if (!idle(k.composedPath()[0])) return;
+    k.preventDefault();
+    k.stopPropagation();
+    input.focus();
   };
 
   const make = () => {

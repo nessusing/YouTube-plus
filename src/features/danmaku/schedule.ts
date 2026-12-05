@@ -25,6 +25,8 @@ export interface Slot {
   moment?: number;
   /** Flying: seconds for the head to cross the player, and the strip's width as a share of the player's. */
   fly?: { cross: number; w: number };
+  /** Just posted from here (F-21-AC3, AC11): it keeps its row, whatever else is there. */
+  pinned?: boolean;
 }
 
 export const slotDur = (s: Slot): number => s.durs.reduce((a, b) => a + b, 0);
@@ -280,4 +282,69 @@ export function fillIdle(slots: Slot[], pool: Slot[], o: FillOptions): Slot[] {
     timeline.sort((a, b) => a.start - b.start);
   }
   return timeline;
+}
+
+/**
+ * F-21-AC3, AC11 (D-048): a danmaku just posted shows now, even with every row
+ * taken. A free row takes it at `now`. Cards (`cutSec` given): with none free,
+ * the card showing in a row that started earliest ends early, fading out over
+ * `cutSec` (0: at once), and ours follows it. Flying strips cannot be cut: it
+ * takes the lane that lets it in soonest. Cards not started yet that are in its
+ * way in that row go; so do copies of it for the same moment. The card cut
+ * short is changed in place, so the drawn card keeps its spot.
+ */
+export function pinSlot(slots: Slot[], s: Slot, now: number, layout: Layout, cutSec?: number): { slots: Slot[]; pinned: Slot } {
+  const started = (x: Slot): boolean => x.start <= now + EPS;
+  // The earliest our slot could start in each row, given what has started there.
+  const ready = Array.from({ length: layout.rows }, (_, r) =>
+    slots.filter((x) => (x.row ?? 0) === r && started(x)).reduce((t, x) => Math.max(t, layout.after(x, s)), now));
+  let row = ready.indexOf(Math.min(...ready));
+  let start = ready[row]!;
+  if (cutSec !== undefined && start > now + EPS) {
+    // Every row is busy: cut the card that has been up longest.
+    const showing = slots.filter((x) => (x.row ?? 0) < layout.rows && started(x) && slotEnd(x) > now + EPS);
+    if (showing.length) {
+      const oldest = showing.reduce((a, b) => (b.start < a.start ? b : a));
+      row = oldest.row ?? 0;
+      start = now + cutSec;
+      cutAt(oldest, start);
+    } else {
+      // Only the gap after one that just ended: no need to wait it out.
+      start = now;
+    }
+  }
+  const pinned: Slot = { ...s, start, row, pinned: true };
+  return { slots: pinBack(slots, pinned, now, layout), pinned };
+}
+
+/**
+ * `pinned` into the timeline as it is: the slots not started yet in its way in
+ * its row go, and so do copies of it for the same moment.
+ */
+export function pinBack(slots: Slot[], pinned: Slot, now: number, layout: Layout): Slot[] {
+  const ids = new Set(pinned.items.map((c) => c.id));
+  const near = (x: Slot) => pinned.moment !== undefined && x.moment !== undefined && Math.abs(x.moment - pinned.moment) <= 4;
+  const rest = slots.filter((x) => {
+    if (x === pinned) return false;
+    if (x.start <= now + EPS) return true;
+    if (near(x) && x.items.some((c) => ids.has(c.id))) return false;
+    if ((x.row ?? 0) !== pinned.row) return true;
+    // Fits around ours, before or after.
+    return x.start >= layout.after(pinned, x) - EPS || x.start <= layout.before(x, pinned) + EPS;
+  });
+  return [...rest, pinned].sort((a, b) => a.start - b.start);
+}
+
+/** Shorten a card to end at `end`: the comments it has not reached by then go. */
+function cutAt(x: Slot, end: number): void {
+  const durs: number[] = [];
+  let at = x.start;
+  for (const d of x.durs) {
+    if (at >= end - EPS) break;
+    durs.push(Math.min(d, end - at));
+    at += d;
+  }
+  x.durs = durs;
+  x.items = x.items.slice(0, durs.length);
+  x.extra = 0;
 }

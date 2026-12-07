@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { anchorResize, decode, encode, nearestCorner, snap, type Rect } from '@/features/player/geometry';
+import { anchorResize, decode, encode, nearestCorner, snap, type Rect, resizeWidth } from '@/features/player/geometry';
 
 const vp = { w: 1000, h: 800, top: 56 };
 const r = (x: number, y: number, w = 400, h = 376): Rect => ({ x, y, w, h });
@@ -57,5 +57,21 @@ describe('anchorResize', () => {
   it('F-07-AC3 keeps the east/south edges fixed when resizing from west/north', () => {
     expect(anchorResize(r(100, 100), 500, 470, true, true)).toEqual(r(0, 6, 500, 470));
     expect(anchorResize(r(100, 100), 500, 470, false, false)).toEqual(r(100, 100, 500, 470));
+  });
+});
+
+describe('F-07-AC3 resizeWidth', () => {
+  const win = { w: 1400, h: 900 };
+  const a = 9 / 16;
+
+  it('F-07-AC3 a side edge follows the horizontal move, a top edge the vertical one', () => {
+    expect(resizeWidth(400, -40, 99, { west: true }, a, win)).toBe(440);
+    expect(resizeWidth(400, 99, -45, { north: true }, a, win)).toBe(480);
+  });
+
+  it("F-07-AC3 YouTube's limits: 116 px high at least, 720 px or the window minus 32 wide at most", () => {
+    expect(resizeWidth(492, 2000, 0, { west: true }, a, win)).toBeCloseTo(206.22, 1);
+    expect(resizeWidth(298, -2000, 0, { west: true }, a, win)).toBe(720);
+    expect(resizeWidth(400, -2000, 0, { west: true }, a, { w: 1400, h: 600 })).toBe(568);
   });
 });

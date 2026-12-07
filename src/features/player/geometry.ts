@@ -58,6 +58,28 @@ function clamp(v: number, lo: number, hi: number, whenTooBig: number): number {
   return Math.min(Math.max(v, lo), hi);
 }
 
+/** YouTube's own resize limits (measured 2026-12-07). */
+const MIN_VIDEO_H = 116;
+const MAX_VIDEO_W = 720;
+const MAX_MARGIN = 32;
+
+/** Which sides the grabbed resize handle belongs to. */
+export interface Edges { west?: boolean; east?: boolean; north?: boolean; south?: boolean }
+
+/**
+ * Video width after dragging a resize handle by (dx, dy), like YouTube's own
+ * handles: a side edge follows the horizontal move, a top / bottom edge the
+ * vertical one; the aspect (h / w) is kept. `winH` is the whole window height.
+ */
+export function resizeWidth(
+  startW: number, dx: number, dy: number, edges: Edges, aspect: number, win: { w: number; h: number },
+): number {
+  const grow = edges.west ? -dx : edges.east ? dx : (edges.north ? -dy : edges.south ? dy : 0) / aspect;
+  const min = MIN_VIDEO_H / aspect;
+  const max = Math.max(min, Math.min(MAX_VIDEO_W, win.w - MAX_MARGIN, win.h - MAX_MARGIN));
+  return Math.min(Math.max(startW + grow, min), max);
+}
+
 /** Resizing from a west/north edge must keep the opposite edge where it was. */
 export function anchorResize(start: Rect, w: number, h: number, fromWest: boolean, fromNorth: boolean): Rect {
   return {

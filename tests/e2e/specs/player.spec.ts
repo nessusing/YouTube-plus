@@ -36,6 +36,18 @@ async function dragTo(page: Page, x: number, y: number): Promise<void> {
   await page.waitForTimeout(400);
 }
 
+/** Drag the miniplayer's left resize handle sideways by dx (positive = smaller). */
+async function pullLeftEdge(page: Page, dx: number): Promise<void> {
+  const h = (await page.locator(`${MINI} .ytdMiniplayerComponentResizerWest`).boundingBox())!;
+  const x = h.x + h.width / 2;
+  const y = h.y + h.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  for (let i = 1; i <= 12; i++) await page.mouse.move(x + (dx * i) / 12, y);
+  await page.mouse.up();
+  await page.waitForTimeout(600);
+}
+
 async function miniOn(page: Page, open: (p: string) => Promise<Page>, v: string): Promise<void> {
   await open(`/watch?v=${v}`);
   await waitForVideo(page, v);
@@ -96,6 +108,29 @@ test.describe('miniplayer drag', () => {
       const r = await miniBox(page);
       return near(r.x, home.x) && near(r.y, home.y);
     }).toBe(true);
+  });
+
+  test('F-07-AC3 after a reload the resize handle still reaches the official smallest and biggest size', async ({ page, open, ctx }) => {
+    await miniOn(page, open, VIDEOS.a);
+    await pullLeftEdge(page, 2000);
+    const smallest = (await miniBox(page)).width;
+    await pullLeftEdge(page, -2000);
+    const biggest = (await miniBox(page)).width;
+    expect(biggest).toBeGreaterThan(smallest + 200);
+    await expect.poll(async () => ((await storageGet(ctx, 'local', POS_KEY)) as { width?: number } | undefined)?.width).toBe(Math.round(biggest));
+
+    // Reloaded at the big size: YouTube starts over at its default underneath.
+    await miniOn(page, open, VIDEOS.b);
+    expect(near((await miniBox(page)).width, biggest)).toBe(true);
+    await pullLeftEdge(page, 2000);
+    expect(near((await miniBox(page)).width, smallest), `smallest ${smallest}, got ${(await miniBox(page)).width}`).toBe(true);
+
+    // And the other way round: reloaded small, it can still grow all the way.
+    await miniOn(page, open, VIDEOS.a);
+    await pullLeftEdge(page, -2000);
+    expect(near((await miniBox(page)).width, biggest), `biggest ${biggest}, got ${(await miniBox(page)).width}`).toBe(true);
+    // The video follows the box.
+    await expect.poll(async () => near((await page.locator('#movie_player video').boundingBox())!.width, biggest)).toBe(true);
   });
 });
 

@@ -8,17 +8,18 @@
 // right/bottom).
 //
 // Size: YouTube keeps the miniplayer size in internal state (default 400 px
-// wide), writes it inline on every render, and only its own resizers (trusted
-// events) change it. So we never touch the inline sizes: we keep a width
-// offset from YouTube's size to the saved one and draw YouTube's size + offset
-// through CSS variables, recomputed whenever YouTube writes. The official
-// resizers keep working (they move YouTube's size; the offset rides on top).
+// wide again on every page load) and writes it inline on every render. We
+// never touch the inline sizes: we keep a width offset from YouTube's size to
+// ours and draw YouTube's size + offset through CSS variables, recomputed
+// whenever YouTube writes. Resizing is ours too: YouTube's handles could only
+// move its own size, so with an offset on top the smallest and biggest shown
+// sizes drifted (found 2026-12-07). We use its handle elements and limits.
 // The video itself is resized by player-main.ts (setInternalSize), which acts
 // while html[data-ytpp-mini-sized] is set. Found 2026-11-18.
 
 import { injectStyle, type Toggleable } from '@/core/dom';
 import type { Logger } from '@/core/log';
-import { anchorResize, decode, encode, snap, type Rect, type SavedPos, type Viewport } from './geometry';
+import { anchorResize, decode, encode, resizeWidth, snap, type Edges, type Rect, type SavedPos, type Viewport } from './geometry';
 import { SEL } from './selectors';
 
 import { MINI_POS_KEY } from './consts';
@@ -41,7 +42,9 @@ html[data-ytpp-mini-sized] ${SEL.miniVideoArea} {
   width: var(--ytpp-mini-cw) !important;
   height: var(--ytpp-mini-ch) !important;
 }
-html[data-ytpp-mini-dragging] ${SEL.miniplayer} { transition: none !important; }
+html[data-ytpp-mini-dragging] ${SEL.miniplayer},
+html[data-ytpp-mini-resizing] ${SEL.miniplayer} { transition: none !important; }
+html[data-ytpp-mini-resizing], html[data-ytpp-mini-resizing] * { user-select: none !important; }
 html[data-ytpp-mini-dragging], html[data-ytpp-mini-dragging] * { cursor: grabbing !important; user-select: none !important; }
 `;
 
@@ -78,8 +81,8 @@ export function miniDrag(log: Logger): Toggleable & { reset(): Promise<void> } {
   };
 
   // ---- size: YouTube's own size + a width offset (see the top comment) ----
-  /** saved width − YouTube's width; 0 = show YouTube's size as is. */
-  let dW = 0;
+  /** our width − YouTube's width; undefined = leave YouTube's size alone. */
+  let dW: number | undefined;
   const SIZE_VARS = ['--ytpp-mini-w', '--ytpp-mini-h', '--ytpp-mini-cw', '--ytpp-mini-ch'];
   const videoArea = () => mini()?.querySelector<HTMLElement>(SEL.miniVideoArea) ?? null;
   /** The size YouTube wrote inline (its state), not what our CSS shows. */
@@ -100,7 +103,7 @@ export function miniDrag(log: Logger): Toggleable & { reset(): Promise<void> } {
   const applySize = () => {
     const el = mini();
     const area = videoArea();
-    if (!el || !area || !dW || !active()) return unsize();
+    if (!el || !area || dW === undefined || !active()) return unsize();
     const m = ytSize(el);
     const a = ytSize(area);
     if (!a.w) return unsize();
@@ -135,6 +138,7 @@ export function miniDrag(log: Logger): Toggleable & { reset(): Promise<void> } {
 
   const onDown = (e: PointerEvent | MouseEvent) => {
     const t = e.target as Element | null;
+    if (t?.closest?.(SEL.miniResizer)) return onResizeDown(e);
     const area = t?.closest?.(SEL.miniVideoArea);
     if (!area || !active() || t!.closest(SEL.noDrag)) return;
     if (e.button !== 0) return;
@@ -173,32 +177,58 @@ export function miniDrag(log: Logger): Toggleable & { reset(): Promise<void> } {
     setTimeout(() => window.removeEventListener('click', eat, true), 50);
   };
 
-  // ---- official resize: keep the opposite edge put, save at the end ----
-  let resize: { start: Rect; west: boolean; north: boolean } | undefined;
+  // ---- our resize, on YouTube's handles: the opposite edge stays put ----
+  let resize: { id: number; sx: number; sy: number; start: Rect; edges: Edges; w: number; aspect: number } | undefined;
 
-  const onResizeDown = (e: PointerEvent) => {
-    const t = (e.target as Element | null)?.closest?.(SEL.miniResizer);
-    if (!t || !active()) return;
-    const cls = t.className;
-    const el = mini()!;
+  const onResizeDown = (e: PointerEvent | MouseEvent) => {
+    if (!active() || e.button !== 0) return;
+    // Keep the official resizer from seeing this press.
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    const el = mini();
+    const area = videoArea();
+    if (e.type !== 'pointerdown' || !el || !area) return;
+    // A corner sits inside its edge's strip and behaves like that edge.
+    const cls = (e.target as Element).closest(SEL.miniResizer)!.className;
+    const edges = { west: /West/.test(cls), east: /East/.test(cls), north: /North/.test(cls), south: /South/.test(cls) };
+    const shown = area.getBoundingClientRect();
+    const a = ytSize(area);
+    if (!shown.width || !a.w) return;
     const start = rectOf(el);
-    // Pin our position to the current rect, so official resizing works off it.
     place(start);
-    resize = { start, west: /West/.test(cls), north: /North/.test(cls) };
+    html.setAttribute('data-ytpp-mini-resizing', '');
+    resize = { id: (e as PointerEvent).pointerId, sx: e.clientX, sy: e.clientY, start, edges, w: shown.width, aspect: a.h / a.w };
   };
 
-  /** YouTube wrote a size (render or official resize): re-add our offset, keep the anchor. */
-  const onSizeMutation = () => {
-    applySize();
+  /** Keep the edge opposite the grabbed one where it was. */
+  const anchor = () => {
     const el = mini();
     if (!resize || !el) return;
     const r = rectOf(el);
-    place(anchorResize(resize.start, r.w, r.h, resize.west, resize.north));
+    place(anchorResize(resize.start, r.w, r.h, !!resize.edges.west, !!resize.edges.north));
   };
 
-  const onResizeUp = () => {
-    if (!resize) return;
+  const onResizeMove = (e: PointerEvent) => {
+    const area = videoArea();
+    if (!resize || e.pointerId !== resize.id || !area) return;
+    e.preventDefault();
+    const win = { w: viewport().w, h: window.innerHeight };
+    const w = resizeWidth(resize.w, e.clientX - resize.sx, e.clientY - resize.sy, resize.edges, resize.aspect, win);
+    dW = w - ytSize(area).w;
+    applySize();
+    anchor();
+  };
+
+  /** YouTube wrote a size (a render): re-add our offset. */
+  const onSizeMutation = () => {
+    applySize();
+    anchor();
+  };
+
+  const onResizeUp = (e: PointerEvent) => {
+    if (!resize || e.pointerId !== resize.id) return;
     resize = undefined;
+    html.removeAttribute('data-ytpp-mini-resizing');
     const el = mini();
     if (el) void save(rectOf(el));
   };
@@ -210,7 +240,7 @@ export function miniDrag(log: Logger): Toggleable & { reset(): Promise<void> } {
     saved = changes[MINI_POS_KEY]!.newValue as SavedPos | undefined;
     if (saved) restore();
     else {
-      dW = 0;
+      dW = undefined;
       unsize();
       unplace();
     }
@@ -251,13 +281,14 @@ export function miniDrag(log: Logger): Toggleable & { reset(): Promise<void> } {
   return {
     enable() {
       removeStyle = injectStyle('ytpp-mini-drag', CSS);
-      window.addEventListener('pointerdown', onResizeDown, true);
       window.addEventListener('pointerdown', onDown, true);
       window.addEventListener('mousedown', onDown, true);
       window.addEventListener('pointermove', onMove, true);
       window.addEventListener('pointerup', onUp, true);
       window.addEventListener('pointercancel', onUp, true);
+      window.addEventListener('pointermove', onResizeMove, true);
       window.addEventListener('pointerup', onResizeUp, true);
+      window.addEventListener('pointercancel', onResizeUp, true);
       window.addEventListener('resize', onWindowResize);
       document.addEventListener('yt-navigate-finish', onNavigate);
       browser.storage.onChanged.addListener(onStorage);
@@ -269,13 +300,14 @@ export function miniDrag(log: Logger): Toggleable & { reset(): Promise<void> } {
     },
     disable() {
       removeStyle?.();
-      window.removeEventListener('pointerdown', onResizeDown, true);
       window.removeEventListener('pointerdown', onDown, true);
       window.removeEventListener('mousedown', onDown, true);
       window.removeEventListener('pointermove', onMove, true);
       window.removeEventListener('pointerup', onUp, true);
       window.removeEventListener('pointercancel', onUp, true);
+      window.removeEventListener('pointermove', onResizeMove, true);
       window.removeEventListener('pointerup', onResizeUp, true);
+      window.removeEventListener('pointercancel', onResizeUp, true);
       window.removeEventListener('resize', onWindowResize);
       document.removeEventListener('yt-navigate-finish', onNavigate);
       browser.storage.onChanged.removeListener(onStorage);
@@ -284,7 +316,9 @@ export function miniDrag(log: Logger): Toggleable & { reset(): Promise<void> } {
       areaObserver?.disconnect();
       appObserver = sizeObserver = areaObserver = undefined;
       watchedArea = undefined;
-      dW = 0;
+      resize = undefined;
+      html.removeAttribute('data-ytpp-mini-resizing');
+      dW = undefined;
       unsize();
       unplace();
     },

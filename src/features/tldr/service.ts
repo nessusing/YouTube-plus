@@ -247,6 +247,8 @@ export class TldrService {
         this.state.breaker = error.code === 'quota' ? { state: 'quota' } : { state: 'blocked', until: Date.now() + BLOCK_MS };
         this.log.warn(`${error.code} on a danmaku request; TL;DR paused too`);
         await this.persist();
+        const paused = this.pausedBadge();
+        if (paused) for (const j of this.jobs) this.send(j.videoId, paused);
       }
     } finally {
       this.running = new Set();

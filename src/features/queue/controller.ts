@@ -201,6 +201,8 @@ export class QueueController {
   private async readItems(): Promise<ListItem[]> {
     const listId = this.profile.listId!;
     const data = await this.rpc.readPlaylist(listId);
+    // Another list was chosen meanwhile: this read says nothing about it.
+    if (this.profile.listId !== listId) return data.items;
     if (!data.exists) {
       await this.noticeGone(listId);
       return this.items;
@@ -250,6 +252,7 @@ export class QueueController {
     try {
       const before = listSignature(this.items);
       await this.readItems();
+      if (this.listId !== listId) return;
       this.showButton();
       if (listSignature(this.items) !== before) await this.rpc.syncList(listId, undefined, false);
     } catch (e) {
@@ -373,7 +376,17 @@ export class QueueController {
 
   // ---------- F-05-AC6 add ----------
 
-  async onAdd(videoIds: string[]): Promise<void> {
+  /** The add running now; the next one waits for it. */
+  private adding: Promise<void> = Promise.resolve();
+
+  /** One at a time: each add reads the list to skip what is already there. */
+  onAdd(videoIds: string[]): Promise<void> {
+    const run = () => this.addNow(videoIds);
+    this.adding = this.adding.then(run, run);
+    return this.adding;
+  }
+
+  private async addNow(videoIds: string[]): Promise<void> {
     const listId = this.listId;
     if (this.decision !== 'take' || !listId) return;
     const name = this.listName();
@@ -389,7 +402,7 @@ export class QueueController {
       if (!data.exists) {
         const now = await this.goneForSure(listId);
         if (now === 'gone') return await gone();
-        if (now === 'there') return await this.onAdd(videoIds);
+        if (now === 'there') return await this.addNow(videoIds);
         notify(t('queue.addFailed'), { error: true });
         return;
       }

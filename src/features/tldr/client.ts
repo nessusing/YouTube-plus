@@ -119,7 +119,8 @@ export class GeminiWebClient {
     }
     const raw = await res.text();
     if (!res.ok) throw new GeminiError(mapHttpStatus(res.status), `StreamGenerate: HTTP ${res.status}`);
-    if (/captcha|unusual traffic/i.test(raw.slice(0, 2000))) throw new GeminiError({ code: 'blocked' }, 'captcha / unusual traffic page');
+    // Only a page served instead of the stream: an answer may well talk about CAPTCHAs.
+    if (!raw.startsWith(")]}'") && /captcha|unusual traffic/i.test(raw.slice(0, 2000))) throw new GeminiError({ code: 'blocked' }, 'captcha / unusual traffic page');
     return this.finish(parseStream(raw), 'StreamGenerate', raw.length);
   }
 

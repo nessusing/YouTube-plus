@@ -32,6 +32,13 @@ beforeEach(() => {
     frames++;
     return raf(cb);
   });
+  // cancel() rejects `finished`; browsers mark that handled, happy-dom does not.
+  const animate = HTMLElement.prototype.animate;
+  vi.spyOn(HTMLElement.prototype, 'animate').mockImplementation(function (this: HTMLElement, ...args) {
+    const a = animate.apply(this, args);
+    void a.finished.catch(() => {});
+    return a;
+  });
   history.replaceState(null, '', '/watch?v=vvvvvvvvvvv');
   document.body.innerHTML = '<div id="movie_player"><video></video></div>';
   video = document.querySelector('video')!;

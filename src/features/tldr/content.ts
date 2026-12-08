@@ -244,6 +244,9 @@ export async function startTldr(): Promise<void> {
     hideFloater();
     for (const icon of icons.values()) icon.host.remove();
     icons.clear();
+    // The service forgets this tab's videos with the port: ask for them all again next time.
+    states.clear();
+    visible.clear();
     tooltip.close();
     port?.disconnect();
     port = undefined;

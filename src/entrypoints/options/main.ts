@@ -12,7 +12,7 @@ import { getProfile, updateProfile, type Identity } from '@/features/queue/profi
 import type { PlaylistRef } from '@/features/queue/rpc';
 import type { TldrStatus } from '@/features/tldr/service';
 import { clearCategory, DANMAKU_CACHE_PREFIX, formatBytes, getStorageUsage, type StorageCategory } from '@/core/storage-usage';
-import { DEFAULT_SETTINGS, FEATURES, featureOn, getSettings, HOME_GAP_MAX, HOME_GAP_MIN, HOME_PER_ROW_MAX, HOME_PER_ROW_MIN, saveSettings, SCROLL_SPEED_MAX, SCROLL_SPEED_MIN, type FeatureId, type HomeSettings, type NotifySettings, type PlayerSettings, type Settings, DANMAKU_STYLES, type DanmakuStyle } from '@/core/settings';
+import { DEFAULT_SETTINGS, FEATURES, featureOn, getSettings, HOME_GAP_MAX, HOME_GAP_MIN, HOME_PER_ROW_MAX, HOME_PER_ROW_MIN, onSettingsChanged, saveSettings, SCROLL_SPEED_MAX, SCROLL_SPEED_MIN, type FeatureId, type HomeSettings, type NotifySettings, type PlayerSettings, type Settings, DANMAKU_STYLES, type DanmakuStyle } from '@/core/settings';
 import { NOTIFY_PREVIEW, NOTIFY_X_KEY } from '@/core/notify';
 import { missingPlaceholders } from '@/features/danmaku/ai';
 import { CardView } from '@/features/danmaku/card-view';
@@ -146,6 +146,8 @@ const isTab = (x: string | null): x is TabId => !!x && sections.has(x as TabId);
 // ---------- settings ----------
 
 let settings: Settings = await getSettings();
+// Others write settings too (the player's danmaku button): save on top of theirs, not over them.
+onSettingsChanged((s) => { settings = s; });
 /** Called right after a change made on this page, before it is saved. */
 const onChange: (() => void)[] = [];
 const update = async (mut: (s: Settings) => void) => {

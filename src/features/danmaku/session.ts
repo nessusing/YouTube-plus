@@ -289,9 +289,12 @@ export class Session {
     if (typeof left === 'string') return left;
     if (left.length) {
       await sleep(RETRY_MS);
+      // Left the video meanwhile: nothing more goes out (F-12-AC3).
+      if (this.stopped) return undefined;
       left = await this.ask(left);
       if (typeof left === 'string') return left;
     }
+    if (this.stopped) return undefined;
     if (left.length > 1) {
       const half = Math.ceil(left.length / 2);
       const rest: Comment[] = [];

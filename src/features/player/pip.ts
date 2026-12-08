@@ -322,7 +322,9 @@ export function pip(log: Logger): Pip {
         toMiniplayer();
         if (!(await waitFor(inMiniplayer, MINI_WAIT_MS))) throw new Error('the miniplayer did not open');
       }
-      if (w.closed || !enabled) return;
+      if (w.closed) return;
+      // Turned off while it was opening: close() had no window to close yet.
+      if (!enabled) return w.close();
       moveIn(w);
     } catch (e) {
       log.warn('pop out failed', e);

@@ -248,6 +248,9 @@ function player(): PlayerApi | null {
   return queryPlayerDom<PlayerApi>('#movie_player');
 }
 
+/** An ad plays in the same <video> under the watched video's ID; its times say nothing about it. */
+const inAd = () => !!player()?.classList.contains('ad-showing');
+
 function installPlayerWatch(): void {
   let last: PlayerEvent | undefined;
   let nearSent: string | undefined;
@@ -273,7 +276,7 @@ function installPlayerWatch(): void {
   // On every PiP document too: popped out (F-11), the video's events stay there.
   listenWithPip('timeupdate', (e) => {
     try {
-      if (!isMain(e.target)) return;
+      if (!isMain(e.target) || inAd()) return;
       const s = snapshot('left', e.target);
       if (!s) return;
       if (leaving) {
@@ -317,7 +320,7 @@ function installPlayerWatch(): void {
   }, true);
   listenWithPip('ended', (e) => {
     try {
-      if (!isMain(e.target)) return;
+      if (!isMain(e.target) || inAd()) return;
       const s = snapshot('ended', e.target);
       if (s) post({ event: 'player', payload: s } as ToIso);
       last = undefined;

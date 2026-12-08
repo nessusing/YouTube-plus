@@ -76,15 +76,19 @@ export class GeminiWebProvider implements SummaryProvider {
   async retryDeletes(): Promise<void> {
     const got = ((await browser.storage.local.get(PENDING_DELETES_KEY))[PENDING_DELETES_KEY] as string[] | undefined) ?? [];
     if (!got.length) return;
-    const left: string[] = [];
+    const done = new Set<string>();
     for (const cid of got) {
       try {
         await this.client.deleteConversation(cid);
+        done.add(cid);
       } catch {
-        left.push(cid);
+        // stays on the list
       }
     }
-    await browser.storage.local.set({ [PENDING_DELETES_KEY]: left });
-    if (left.length < got.length) this.log.info(`deleted ${got.length - left.length} leftover conversation(s)`);
+    if (!done.size) return;
+    // Read again: a delete that failed meanwhile has added itself.
+    const now = ((await browser.storage.local.get(PENDING_DELETES_KEY))[PENDING_DELETES_KEY] as string[] | undefined) ?? [];
+    await browser.storage.local.set({ [PENDING_DELETES_KEY]: now.filter((c) => !done.has(c)) });
+    this.log.info(`deleted ${done.size} leftover conversation(s)`);
   }
 }

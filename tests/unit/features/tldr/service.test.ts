@@ -83,4 +83,15 @@ describe('TL;DR service', () => {
     await vi.advanceTimersByTimeAsync(60 * 1000 + 10);
     expect(tokens.mock.calls.length).toBe(calls + 1);
   });
+
+  it('F-03-AC10 a danmaku request hits the quota: the waiting icons say "paused" too', async () => {
+    const { svc, tab } = service();
+    vi.spyOn(svc.provider, 'ask').mockRejectedValue(new GeminiError({ code: 'quota' }, 'used up'));
+    vi.spyOn(svc.provider, 'retryDeletes').mockResolvedValue();
+    // Prefetch is off: the wanted video waits in the queue.
+    tab.send(want('aaaaaaaaaaa'));
+    await vi.waitFor(() => expect(tab.last('aaaaaaaaaaa')).toBe('queued'));
+    await expect(svc.ask('p')).resolves.toMatchObject({ ok: false, code: 'quota' });
+    await vi.waitFor(() => expect(tab.last('aaaaaaaaaaa')).toBe('paused'));
+  });
 });

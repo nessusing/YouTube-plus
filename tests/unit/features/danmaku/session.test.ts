@@ -187,3 +187,34 @@ describe('F-21-AC3 F-21-AC11 what was just posted shows, even with every row tak
     expect(shown.start).toBeGreaterThanOrEqual(t);
   });
 });
+
+describe('F-12-AC3 leaving the video stops what is not sent yet', () => {
+  async function leaveAfter(asks: number) {
+    vi.useFakeTimers();
+    const settings: Settings = structuredClone(DEFAULT_SETTINGS);
+    settings.danmaku.placement = 'ai';
+    const rpc = {
+      watch: async () => ({ token: 't', heatmap: [] }),
+      page: async () => ({ comments: cs, total: 30 }),
+    } as unknown as MainRpc;
+    const cache = { get: async () => undefined, set: async () => {} } as unknown as DanmakuCache;
+    // An answer that cannot be read: the batch is due again.
+    const ask = vi.fn(async () => {
+      if (ask.mock.calls.length >= asks) session.stop();
+      return { ok: true as const, text: 'no json here', ms: 1 };
+    });
+    const session = new Session(info, { rpc, cache, log: createLogger('danmaku'), settings: () => settings, ask, changed: () => {} });
+    void session.run();
+    await vi.advanceTimersByTimeAsync(120_000);
+    vi.useRealTimers();
+    return ask.mock.calls.length;
+  }
+
+  it('F-12-AC3 left while the first answer was out: the retry is not sent', async () => {
+    expect(await leaveAfter(1)).toBe(1);
+  });
+
+  it('F-12-AC3 left during the retry: the halves are not sent', async () => {
+    expect(await leaveAfter(2)).toBe(2);
+  });
+});

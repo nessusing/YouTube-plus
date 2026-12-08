@@ -70,6 +70,7 @@ export class FakeYouTube {
   onPanel: ((playlistId: string, snap: ListSnapshot) => void) | undefined;
 
   private failures = new Map<Method, { err: Failure; times: number }>();
+  private holds = new Map<Method, Promise<void>>();
   private seq = 0;
 
   constructor() {
@@ -91,6 +92,13 @@ export class FakeYouTube {
   /** Make the next `times` calls of `method` fail (Error) or never answer ('hang'). */
   fail(method: Method, err: Failure = new Error(`${method} failed`), times = 1): void {
     this.failures.set(method, { err, times });
+  }
+
+  /** The next call of `method` answers only once the returned function runs. */
+  hold(method: Method): () => void {
+    let release!: () => void;
+    this.holds.set(method, new Promise<void>((r) => { release = r; }));
+    return release;
   }
 
   /** The list as it truly is on the server (reads may still lag). */
@@ -194,6 +202,11 @@ export class FakeYouTube {
       if (--f.times <= 0) this.failures.delete(method);
       if (f.err === 'hang') return new Promise(() => {});
       throw f.err;
+    }
+    const held = this.holds.get(method);
+    if (held) {
+      this.holds.delete(method);
+      await held;
     }
     const impl = (this.impl as unknown as Record<string, (...a: unknown[]) => unknown>)[method];
     if (!impl) throw new Error(`fake: ${method} not implemented`);

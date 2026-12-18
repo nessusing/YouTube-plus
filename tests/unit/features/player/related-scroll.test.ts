@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { END_WAIT_MS, LOAD_WAIT_MS, ScrollPlan, type ScrollView } from '@/features/player/related-scroll-core';
+import { END_WAIT_MS, LOAD_WAIT_MS, ScrollPlan, pointerInBox, type ScrollView } from '@/features/player/related-scroll-core';
 import { DEFAULT_SETTINGS, withDefaults } from '@/core/settings';
 
 const view = (top: number, more = false, height = 3000, client = 800): ScrollView => ({ top, height, client, loading: more });
@@ -102,5 +102,20 @@ describe('watch settings (F-24, F-25)', () => {
     expect(withDefaults({ watch: { autoScroll: false, scrollSpeed: 80 } }).watch).toEqual({ autoScroll: false, scrollSpeed: 80, fromChip: true });
     expect(withDefaults({ watch: { scrollSpeed: 0 } }).watch.scrollSpeed).toBe(30);
     expect(withDefaults({ watch: { scrollSpeed: 'x' as never } }).watch.scrollSpeed).toBe(30);
+  });
+});
+
+describe('pointerInBox (F-24-AC3)', () => {
+  const col = { left: 1015, top: 56, right: 1400, bottom: 1000 };
+  it('F-24-AC3 a pointer over the column counts even when something else (the hover preview) is on top of it', () => {
+    expect(pointerInBox({ x: 1207, y: 528 }, col)).toBe(true);
+    expect(pointerInBox({ x: 1015, y: 56 }, col)).toBe(true);
+  });
+  it('F-24-AC3 a pointer outside the column, or gone from the page, does not', () => {
+    expect(pointerInBox({ x: 200, y: 500 }, col)).toBe(false);
+    expect(pointerInBox({ x: 1400, y: 500 }, col)).toBe(false);
+    expect(pointerInBox({ x: 1207, y: 1000 }, col)).toBe(false);
+    expect(pointerInBox(null, col)).toBe(false);
+    expect(pointerInBox({ x: 1207, y: 528 }, null)).toBe(false);
   });
 });

@@ -61,3 +61,15 @@ export class ScrollPlan {
     return { kind: 'wait' };
   }
 }
+
+export interface Point { x: number; y: number }
+export interface Box { left: number; top: number; right: number; bottom: number }
+
+/**
+ * Is the mouse over the column (F-24-AC3)? YouTube's hover preview player sits on
+ * top of a hovered thumbnail and is not inside the column, so `:hover` alone turns
+ * false and the list would move under the pointer; the position is what counts.
+ */
+export function pointerInBox(p: Point | null, box: Box | undefined | null): boolean {
+  return !!p && !!box && p.x >= box.left && p.x < box.right && p.y >= box.top && p.y < box.bottom;
+}

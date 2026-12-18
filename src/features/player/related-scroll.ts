@@ -7,7 +7,7 @@
 import type { Toggleable } from '@/core/dom';
 import { injectStyle } from '@/core/dom';
 import type { Logger } from '@/core/log';
-import { ScrollPlan } from './related-scroll-core';
+import { ScrollPlan, pointerInBox, type Point } from './related-scroll-core';
 
 const STYLE_ID = 'ytpp-related-scroll';
 const FADE_MS = 300;
@@ -24,6 +24,8 @@ export const RELATED_SCROLL_SEL = {
   showMore: '#show-more-container button',
   /** An open ⋮ menu or other popup: its item must not scroll away under it. */
   popup: 'ytd-popup-container tp-yt-iron-dropdown',
+  /** The inline video preview that plays over a hovered thumbnail. */
+  preview: 'ytd-video-preview',
 } as const;
 
 const CSS = `
@@ -98,6 +100,32 @@ export function relatedScroll(log: Logger): RelatedScroll {
   const active = (b: HTMLElement | null): b is HTMLElement =>
     !!b && location.pathname === '/watch' && b.clientHeight > 0 && getComputedStyle(b).overflowY === 'auto';
 
+  /** Where the mouse last was; null once it left the page (F-24-AC3). */
+  let pointer: Point | null = null;
+  const onMove = (e: MouseEvent) => {
+    pointer = { x: e.clientX, y: e.clientY };
+  };
+  const onOut = (e: MouseEvent) => {
+    if (!e.relatedTarget) pointer = null;
+  };
+  const hovered = () => {
+    const sec = document.querySelector(RELATED_SCROLL_SEL.secondary);
+    return !!sec && (sec.matches(':hover') || pointerInBox(pointer, sec.getBoundingClientRect()));
+  };
+
+  /**
+   * The hover preview sits on top of the hovered thumbnail and outside the column,
+   * so a wheel turn over it would scroll the page, not the list: pass it on (F-24-AC3).
+   */
+  const onWheel = (e: WheelEvent) => {
+    if (!(e.target as Element | null)?.closest?.(RELATED_SCROLL_SEL.preview)) return;
+    const b = box();
+    const sec = document.querySelector(RELATED_SCROLL_SEL.secondary);
+    if (!b || !active(b) || !sec || !pointerInBox({ x: e.clientX, y: e.clientY }, sec.getBoundingClientRect())) return;
+    b.scrollTop += e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY;
+    e.preventDefault();
+  };
+
   const popupOpen = () =>
     [...document.querySelectorAll<HTMLElement>(RELATED_SCROLL_SEL.popup)].some((d) => d.style.display !== 'none' && d.getAttribute('aria-hidden') !== 'true');
 
@@ -154,7 +182,7 @@ export function relatedScroll(log: Logger): RelatedScroll {
       return false;
     }
     // Hovered (F-24-AC3) or a menu open: hold still; the clock restarts after.
-    if (document.querySelector(RELATED_SCROLL_SEL.secondary)?.matches(':hover') || popupOpen()) {
+    if (hovered() || popupOpen()) {
       plan.reset();
       return false;
     }
@@ -192,6 +220,9 @@ export function relatedScroll(log: Logger): RelatedScroll {
       document.addEventListener('click', onClick, true);
       document.addEventListener('yt-navigate-finish', toTop);
       document.addEventListener('mouseleave', wake, true);
+      document.addEventListener('mousemove', onMove, true);
+      document.addEventListener('mouseout', onOut, true);
+      document.addEventListener('wheel', onWheel, { capture: true, passive: false });
       wake();
     },
     disable() {
@@ -201,6 +232,10 @@ export function relatedScroll(log: Logger): RelatedScroll {
       raf = 0;
       idle = undefined;
       document.removeEventListener('mouseleave', wake, true);
+      document.removeEventListener('mousemove', onMove, true);
+      document.removeEventListener('mouseout', onOut, true);
+      document.removeEventListener('wheel', onWheel, true);
+      pointer = null;
       document.removeEventListener('click', onClick, true);
       document.removeEventListener('yt-navigate-finish', toTop);
       removeStyle?.();

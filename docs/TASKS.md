@@ -16,7 +16,6 @@
 
 ## 📝 待开发
 （顺序未定，由用户决定）
-- F-24-AC3 测试 `stops while the mouse is over the column` 现在稳定失败（2026-12-18，改动前的版本同样失败）：鼠标停在右栏的缩略图上，YouTube 的悬停预览播放器盖在上面，`#secondary:hover` 变成 false，推荐列表照样往上滚（实测鼠标位置的元素是 `ytd-player`，不在 `#secondary` 里）。真实使用中很可能也会这样；12-07 全跑 L4 时还是过的。改法待定（例如悬停判断改成看鼠标位置是否在右栏范围内），由用户决定做不做。
 - 全库审查（2026-12-07）的判断项，改不改由用户决定：
   - F-03：登录失效 / 额度 / 风控暂停时，点过的任务按「非手动」停放；预生成关着时，恢复后要再点一次才会跑。
   - F-03：流式请求没有超时；`processSession` 下行断开后立即重连、没有间隔。
@@ -42,6 +41,7 @@
 - F-05 bug：迷你播放器面板偶尔缺刚加的视频（原 P11 / F12）｜原因：只在一次完整 L4 里出现过，单独连跑 6 次都正常｜恢复条件：经常出现。材料见 research/2026-11-22-队列依赖YouTube内部结构.md
 
 ## ✅ 完成
+- 2026-12-18 F-24 bug：鼠标停在缩略图上、悬停预览出来后，推荐列表不暂停、滚轮也翻不了列表（D-052，F-24-AC3）[S]｜实际约 40 分钟（AI 工作，含实测）　base: acf8625：L4 的 AC3 测试稳定失败才发现（12-07 全跑还是过的，YouTube 的预览行为变了）；悬停改看鼠标位置，预览上的滚轮转给列表。测试：`related-scroll.test.ts`（L1，`pointerInBox`）、`related-scroll.spec.ts` 的 AC3（L4）；`npm test` 784 条、typecheck（AI 跑过）。未手测
 - 2026-12-18 F-24 bug：简介很短的视频评论区一直是空的、页面滚不动（D-051，新 F-24-AC8）[S]｜实际约 1 小时（AI 工作，含实测）　base: e076d5b：F-24 让右栏窗口高后整页只剩一屏高，YouTube 的评论组件要真实滚动才初始化，于是永远不加载；左栏加最小高度「窗口高 − 顶栏 + 40px」。测试：`related-scroll-idle.test.ts`（L2）、`related-scroll.spec.ts` 的 AC8（L4；去掉修复时失败、加上修复通过）；`npm test` 782 条、typecheck；`related-scroll.spec.ts` + `player.spec.ts` 共 24 条，23 过，1 失败见下（AI 跑过）。未手测
 - 2026-12-07 全库 code review + 补测试 [XL]｜预估 2-4 小时｜实际约 1 小时（AI 工作）　base: e48ca71：修了 10 个问题，各有回归测试（2c2c732）：连点「加入队列」会重复加；旧列表读得慢会盖掉新列表的条数；广告的进度被当成视频的进度（可能删掉没看完的视频，真实广告上没验证过）；总结里提到 CAPTCHA 会误触发 30 分钟熔断；重试删对话时新记下的待删对话会丢；弹幕请求撞额度 / 风控后排队中的图标不变成暂停；TL;DR 关掉再打开不重新排队；离开视频后弹幕的 AI 重试照样发出；设置页会盖掉别处刚改的设置；弹出过程中关掉功能会留下空窗口。另修 `overlay-idle.test.ts` 的未捕获错误。测试从 664 条到 781 条，行覆盖率 45% → 75%；typecheck；L4 modes / sync / watched / entries / queue-panel / tldr / pip / danmaku / settings 共 58 条通过（AI 跑过，分开跑）；用户全跑 170 过、1 跳过
 - 2026-12-07 F-07 bug：迷你播放器拖大后刷新就缩不小了（D-050）[S]｜实际约 30 分钟（AI 工作，含实测）　base: 34a3d2a：缩放改由扩展接管官方手柄。测试：`geometry.test.ts`（L1），L4 `F-07-AC3 after a reload the resize handle …`（旧代码上失败过），player / mini-controls 16 条通过（AI 跑过）。用户手测通过（2026-12-07），未 code review

@@ -2,7 +2,7 @@
 // F-01-AC10 (D-046): the related list's auto-scroll (F-24) draws every frame
 // only while it moves the list; on other pages it only checks now and then.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { IDLE_MS, relatedScroll, type RelatedScroll } from '@/features/player/related-scroll';
+import { IDLE_MS, SCROLL_SLACK_PX, relatedScroll, type RelatedScroll } from '@/features/player/related-scroll';
 import type { Logger } from '@/core/log';
 
 const log = { debug() {}, info() {}, warn() {}, error() {} } as unknown as Logger;
@@ -37,5 +37,16 @@ describe('F-01-AC10 the related list auto-scroll idles', () => {
     frames = 0;
     vi.advanceTimersByTime(1000);
     expect(frames).toBe(0);
+  });
+});
+
+describe('F-24-AC8 the page stays scrollable so the comments load', () => {
+  it('F-24-AC8 the left column keeps spare height below the window-high right column, in the two-column layout only', () => {
+    const css = document.getElementById('ytpp-related-scroll')!.textContent!;
+    const rule = css.match(/ytd-watch-flexy\[is-two-columns_\]:not\(\[theater\]\):not\(\[fullscreen\]\) #primary \{([^}]*)\}/);
+    expect(rule).not.toBeNull();
+    expect(rule![1]).toContain(`min-height: calc(100vh - var(--ytd-masthead-height, 56px) + ${SCROLL_SLACK_PX}px)`);
+    expect(SCROLL_SLACK_PX).toBeGreaterThanOrEqual(20);
+    expect(SCROLL_SLACK_PX).toBeLessThanOrEqual(100); // spare height must stay small: nothing but a short scroll
   });
 });

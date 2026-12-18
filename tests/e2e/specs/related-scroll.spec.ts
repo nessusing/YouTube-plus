@@ -218,6 +218,23 @@ test.describe('F-24 recommendations auto-scroll', () => {
     expect(await anyTop(page)).toBe(a);
   });
 
+  test('F-24-AC8 a short video still scrolls, the comments load, and the first screen does not move', async ({ page, open }) => {
+    await page.setViewportSize({ width: 1400, height: 1200 });
+    await open(`/watch?v=${VIDEOS.zoo}`);
+    await mouseAway(page);
+    await expect(related(page).nth(3)).toBeVisible({ timeout: 30_000 });
+    // Before any scroll: at the top, the whole player in view, and some page to scroll.
+    expect(await scrollY(page)).toBe(0);
+    const player = (await page.locator('ytd-watch-flexy #player-container').boundingBox())!;
+    expect(player.y).toBeGreaterThanOrEqual(0);
+    expect(player.y + player.height).toBeLessThanOrEqual(1200);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeGreaterThanOrEqual(20);
+    // A wheel scroll on the left column makes YouTube start the comments.
+    await page.mouse.wheel(0, 300);
+    await expect.poll(() => page.locator('ytd-comments#comments ytd-comment-thread-renderer').count(), { timeout: 30_000 }).toBeGreaterThan(0);
+    expect(await page.locator('ytd-comments#comments').evaluate((c) => c.hasAttribute('disable-upgrade'))).toBe(false);
+  });
+
   test('F-24-AC7 a playlist panel above stays put; only the recommendations under it scroll', async ({ page, open, lists }) => {
     const id = await lists.create([VIDEOS.a, VIDEOS.b, VIDEOS.c], 'related scroll');
     await watch(page, open, `/watch?v=${VIDEOS.a}&list=${id}`);

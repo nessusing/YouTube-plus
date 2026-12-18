@@ -11,6 +11,8 @@ import { ScrollPlan } from './related-scroll-core';
 
 const STYLE_ID = 'ytpp-related-scroll';
 const FADE_MS = 300;
+/** Spare page height below the left column so the page can always scroll (comments load on scroll). */
+export const SCROLL_SLACK_PX = 40;
 
 /** The layout we take over; anything else keeps YouTube's own. */
 const FLEXY = 'ytd-watch-flexy[is-two-columns_]:not([theater]):not([fullscreen])';
@@ -32,6 +34,14 @@ ${FLEXY} #secondary {
   box-sizing: border-box;
   height: calc(100vh - var(--ytd-masthead-height, 56px));
   padding-bottom: 0;
+}
+/* The right column is now window-high, so a short video (little below the player)
+   leaves a page that cannot scroll, and YouTube only starts the comments on a real
+   scroll. A little spare height on the left column keeps the page scrollable. It
+   sits below the content, so the player and the first screen do not move. */
+${FLEXY} #primary {
+  box-sizing: border-box;
+  min-height: calc(100vh - var(--ytd-masthead-height, 56px) + ${SCROLL_SLACK_PX}px);
 }
 ${FLEXY} #secondary-inner {
   height: 100%;

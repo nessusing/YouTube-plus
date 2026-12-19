@@ -113,16 +113,16 @@ export function relatedScroll(log: Logger): RelatedScroll {
     return !!sec && (sec.matches(':hover') || pointerInBox(pointer, sec.getBoundingClientRect()));
   };
 
-  /**
-   * The hover preview sits on top of the hovered thumbnail and outside the column,
-   * so a wheel turn over it would scroll the page, not the list: pass it on (F-24-AC3).
-   */
   const onWheel = (e: WheelEvent) => {
     if (!(e.target as Element | null)?.closest?.(RELATED_SCROLL_SEL.preview)) return;
+    onMove(e);
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
     const b = box();
     const sec = document.querySelector(RELATED_SCROLL_SEL.secondary);
-    if (!b || !active(b) || !sec || !pointerInBox({ x: e.clientX, y: e.clientY }, sec.getBoundingClientRect())) return;
-    b.scrollTop += e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY;
+    if (!active(b) || !sec || !pointerInBox(pointer, sec.getBoundingClientRect())) return;
+    const unit = e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? b.clientHeight
+      : e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 40 : 1;
+    b.scrollTop += e.deltaY * unit;
     e.preventDefault();
   };
 

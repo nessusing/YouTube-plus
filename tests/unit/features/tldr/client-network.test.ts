@@ -89,7 +89,7 @@ describe('processSession', () => {
   function channel(answerText: string) {
     let down!: ReadableStreamDefaultController<Uint8Array>;
     const push = (items: unknown[]) => down.enqueue(new TextEncoder().encode(chFrame(items)));
-    network(withApp((url, init) => {
+    network(withApp((_url, init) => {
       const body = String(init?.body ?? '');
       if (body === 'count=0') return new Response(chFrame([[0, ['c', 'SID-1']]]), { headers: { 'X-HTTP-Session-Id': 'G1' } });
       if (init?.method === 'GET') return new Response(new ReadableStream<Uint8Array>({ start: (c) => { down = c; } }));

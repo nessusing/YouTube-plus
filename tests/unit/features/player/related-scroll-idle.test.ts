@@ -10,7 +10,7 @@ let frames = 0;
 let part: RelatedScroll;
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+  vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
   const raf = window.requestAnimationFrame;
   vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
     frames++;
@@ -37,6 +37,64 @@ describe('F-01-AC10 the related list auto-scroll idles', () => {
     frames = 0;
     vi.advanceTimersByTime(1000);
     expect(frames).toBe(0);
+  });
+});
+
+describe('F-24-AC3 wheel over a preview outside the column DOM', () => {
+  let list: HTMLElement;
+  beforeEach(() => {
+    history.replaceState(null, '', '/watch');
+    document.body.innerHTML = `
+      <ytd-watch-flexy is-two-columns_>
+        <div id="secondary"><div id="secondary-inner"><div id="related" style="overflow-y:auto"></div></div></div>
+      </ytd-watch-flexy>
+      <ytd-video-preview><video></video></ytd-video-preview>`;
+    list = document.getElementById('related')!;
+    Object.defineProperty(list, 'clientHeight', { value: 650 });
+    Object.defineProperty(list, 'scrollHeight', { value: 3000 });
+    vi.spyOn(document.getElementById('secondary')!, 'getBoundingClientRect').mockReturnValue(new DOMRect(900, 56, 400, 700));
+  });
+
+  function wheel(init: WheelEventInit = {}) {
+    const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 120, ...init });
+    Object.assign(event, { clientX: 950, clientY: 200, ...init });
+    document.querySelector('video')!.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+
+  it('F-24-AC3 forwards pixels, lines and pages to the list, not the document', () => {
+    expect(wheel()).toBe(true);
+    expect(list.scrollTop).toBe(120);
+    expect(wheel({ deltaMode: WheelEvent.DOM_DELTA_LINE, deltaY: -2 })).toBe(true);
+    expect(list.scrollTop).toBe(40);
+    expect(wheel({ deltaMode: WheelEvent.DOM_DELTA_PAGE, deltaY: 1 })).toBe(true);
+    expect(list.scrollTop).toBe(690);
+  });
+
+  it.each([
+    { ctrlKey: true },
+    { shiftKey: true },
+    { deltaX: 120, deltaY: 0 },
+    { deltaX: 120, deltaY: 2 },
+    { clientX: 200 },
+  ])('F-24-AC3 leaves browser gestures and events outside the column alone: %o', (init) => {
+    expect(wheel(init)).toBe(false);
+    expect(list.scrollTop).toBe(0);
+  });
+
+  it('F-24-AC3 stops forwarding when disabled', () => {
+    part.disable();
+    expect(wheel()).toBe(false);
+    expect(list.scrollTop).toBe(0);
+  });
+
+  it('F-24-AC3 a wheel before the first mousemove holds the list until the pointer leaves', () => {
+    wheel();
+    vi.advanceTimersByTime(500);
+    expect(list.scrollTop).toBe(120);
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 200, clientY: 300 }));
+    vi.advanceTimersByTime(500);
+    expect(list.scrollTop).toBeGreaterThan(120);
   });
 });
 

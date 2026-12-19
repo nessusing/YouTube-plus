@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, FEATURES, withDefaults } from '@/core/settings';
+import { DEFAULT_SETTINGS, withDefaults } from '@/core/settings';
 
 describe('withDefaults', () => {
   it('F-01-AC1 returns defaults for nothing stored', () => {

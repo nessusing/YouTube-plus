@@ -1,0 +1,44 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": ["src/**/*.ts", "tests/**/*.ts", "tests/**/*.mjs", "scripts/**/*.mjs", "wxt.config.ts"]
+  },
+  "linter": {
+    "rules": {
+      "preset": "none",
+      "correctness": {
+        "noInvalidUseBeforeDeclaration": "error",
+        "noSelfAssign": "error",
+        "noUnsafeFinally": "error",
+        "noUnsafeOptionalChaining": "error",
+        "noUnusedImports": "error",
+        "useValidForDirection": "error"
+      },
+      "suspicious": {
+        "noAsyncPromiseExecutor": "error",
+        "noDebugger": "error",
+        "noDuplicateCase": "error",
+        "noDuplicateElseIf": "error",
+        "noDuplicateObjectKeys": "error",
+        "noSelfCompare": "error"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["tests/**/*.ts"],
+      "linter": {
+        "rules": {
+          "correctness": { "noPlaywrightMissingAwait": "error" },
+          "suspicious": {
+            "noDuplicateTestHooks": "error",
+            "noFocusedTests": "error",
+            "noIdenticalTestTitle": "error",
+            "noPlaywrightPagePause": "error"
+          }
+        }
+      }
+    }
+  ]
+}

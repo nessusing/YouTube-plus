@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { EXTENSION_DIR, LAUNCH_ARGS } from '../support/env';
+import { LAUNCH_ARGS } from '../support/env';
 import { pageTip, renderedFonts, textStyle } from '../support/ui';
 import { serviceWorker, storageGet, storageSet } from '../support/yt';
 

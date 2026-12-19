@@ -2,7 +2,7 @@
 // here it is on with prefetch off (one write, so nothing is prefetched), and
 // nothing is clicked. What a click shows (F-03-AC3, AC12) is covered by L2:
 // tooltip.test.ts, service.test.ts. The browser is muted (--mute-audio).
-import type { BrowserContext, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { expect, test } from '../support/fixtures';
 import { VIDEOS } from '../support/env';
 import { pageTip, toMini } from '../support/ui';

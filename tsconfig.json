@@ -1,4 +1,11 @@
 {
   "extends": "./.wxt/tsconfig.json",
+  "compilerOptions": {
+    "noImplicitReturns": true,
+    "allowUnreachableCode": false,
+    "allowUnusedLabels": false,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true
+  },
   "exclude": ["node_modules", ".output", "tests/e2e"]
 }

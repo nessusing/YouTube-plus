@@ -46,8 +46,6 @@ const firstRow = (page: Page) => page.locator(`${HOME} ytd-rich-grid-renderer > 
   return Math.round(c.clientWidth / outer);
 });
 
-const visible = (l: Locator) => l.first().isVisible();
-
 interface Preview { vid?: string; state?: number; time: number; muted?: boolean; active: boolean }
 const preview = (page: Page) => page.evaluate((): Preview => {
   const p = document.querySelector('#video-preview #inline-preview-player') as (HTMLElement & {

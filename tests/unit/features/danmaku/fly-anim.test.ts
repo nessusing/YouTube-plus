@@ -2,7 +2,7 @@
 // D-047, F-01-AC10: flying strips (F-12-AC13) are moved by the browser; the
 // script only puts them where video time says when they go in, on pause, seek,
 // speed change, and when they drift. Cards: frame by frame only while fading.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { changeIn, nextStartIn } from '@/features/danmaku/frame';
 import type { FlyItem } from '@/features/danmaku/fly';
 import { FlyView, LOOKAHEAD_SEC } from '@/features/danmaku/fly-view';

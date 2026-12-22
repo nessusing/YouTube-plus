@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>YouTube+</title>
+    <!-- F-01-AC7: the Roboto YouTube itself loads. -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="logo"><img src="/icon/48.png" alt="" width="28" height="28" /><span>YouTube <b>+</b></span><i id="name"></i></div>
+      <input id="find" type="search" />
+      <div class="quota" id="quota" hidden><span id="quota-text"></span><div class="bar"><i id="quota-bar"></i></div></div>
+      <button class="icon" id="settings" type="button"></button>
+    </header>
+    <div id="notice" hidden></div>
+    <main id="main">
+      <section class="side">
+        <div class="tabs" role="tablist"><button class="pill" type="button" role="tab" id="tab-reports"></button><button class="pill" type="button" role="tab" id="tab-queue"></button></div>
+        <div id="list"></div>
+        <div class="make" id="make">
+          <label><span id="text-label"></span><select id="opt-text"></select></label>
+          <label><span id="audio-label"></span><select id="opt-audio"></select></label>
+          <button class="pill primary" type="button" id="go"></button>
+        </div>
+      </section>
+      <article id="article"></article>
+      <aside id="ask">
+        <h3><span id="ask-title"></span><button class="icon" type="button" id="ask-close"></button></h3>
+        <div id="turns" aria-live="polite"></div>
+        <form id="ask-form"><input id="ask-input" autocomplete="off" /><button class="icon" id="ask-send"></button></form>
+      </aside>
+    </main>
+    <footer id="player" hidden>
+      <input id="seek" type="range" min="0" value="0" step="1" />
+      <div class="controls"><button class="icon" type="button" id="back10">−10</button><button class="icon" type="button" id="play"></button><button class="icon" type="button" id="fwd30">+30</button></div>
+      <div class="now"><div id="now-title"></div><small id="now-time"></small></div>
+      <div class="controls"><button class="pill" type="button" id="rate"></button><button class="icon" type="button" id="player-close"></button></div>
+    </footer>
+    <div id="toast" role="status" hidden></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

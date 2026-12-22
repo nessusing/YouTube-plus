@@ -21,7 +21,7 @@
 ## 常用命令
 - 安装：`npm install`（会顺带给 WXT 打补丁并生成类型，见 scripts/patch-wxt.mjs）
 - 运行：`npm run dev`（开发构建，自动重载）；`npm run build` → `.output/chrome-mv3`，在 chrome://extensions 里「加载已解压的扩展程序」
-- 静态检查：`npm run lint`（Biome 防错规则 + `npm run check:ac`）；后者只收集 Vitest 和 Playwright 测试名，核对 SPEC 索引中 ✅ 功能的验收编号，不执行 L4。编号匹配不代表所有分句都有断言。
+- 静态检查：`npm run lint`（Biome 防错规则 + `npm run check:ac`）；后者只收集 Vitest 和 Playwright 测试名，核对 SPEC 索引中 ✅ 功能的验收编号（🚧 的编号允许出现，不要求齐全），不执行 L4。编号匹配不代表所有分句都有断言。
 - 测试：`npm test`（Vitest，L1 纯函数 + L2 controller 集成）；`npm run typecheck`
-- L4：先 `npm run e2e:login` 登录（用户做）；AI 跑单个 spec：`npx wxt build && npx playwright test -c tests/e2e/playwright.config.ts specs/<文件>.spec.ts --project=e2e`；全跑 `npm run test:e2e` / `npm run test:all` 由用户跑；`npm run e2e:cleanup` 清测试列表
+- L4：先 `npm run e2e:login` 登录（用户做）；`digest.spec.ts` 里真实生成的那条要花 Notebook 额度，默认跳过，加 `YTPP_E2E_NOTEBOOK=1`（含音频用 `audio`）才跑；AI 跑单个 spec：`npx wxt build && npx playwright test -c tests/e2e/playwright.config.ts specs/<文件>.spec.ts --project=e2e`；全跑 `npm run test:e2e` / `npm run test:all` 由用户跑；`npm run e2e:cleanup` 清测试列表
 - 图标：`npm run icons`（从 docs/icon-drafts/ 重新生成）

@@ -86,6 +86,7 @@ describe('service worker', () => {
     const s = withDefaults(undefined);
     s.features.tldr = false;
     s.features.queue = false;
+    s.features.digest = false;
     await saveSettings(s);
     await tick();
     const { results } = (await ask({ type: 'YouTube+/selfcheck' })) as { results: { feature: string }[] };

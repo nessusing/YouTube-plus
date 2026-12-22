@@ -378,7 +378,7 @@ function tokenOf(rows: unknown[]): string | undefined {
  * and that loads through its own continuation, outside playlistVideoListRenderer
  * (recorded 2026-11-20, findings F7).
  */
-export function playlistPage(json: unknown): { items: ListItem[]; token?: string } {
+export function playlistRows(json: unknown): { rows: unknown[]; token?: string } {
   const list = obj(findFirst(json, 'playlistVideoListRenderer'));
   let rows: unknown[];
   if (list) {
@@ -391,7 +391,12 @@ export function playlistPage(json: unknown): { items: ListItem[]; token?: string
       .filter((a): a is Obj => !!a && !(typeof a.targetId === 'string' && (a.targetId.startsWith('VL') || a.targetId === 'recommended_videos_shelf')))
       .flatMap((a) => arr(a.continuationItems));
   }
-  return { items: rows.map(entryOf).filter((i): i is ListItem => !!i), token: tokenOf(rows) };
+  return { rows, token: tokenOf(rows) };
+}
+
+export function playlistPage(json: unknown): { items: ListItem[]; token?: string } {
+  const { rows, token } = playlistRows(json);
+  return { items: rows.map(entryOf).filter((i): i is ListItem => !!i), token };
 }
 
 /**

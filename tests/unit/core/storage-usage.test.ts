@@ -8,7 +8,7 @@ describe('storage categories', () => {
     expect(categoryOf('danmaku/cache/abc')).toBe('danmakuCache');
     expect(categoryOf('queue/outbox')).toBe('other');
     expect(groupKeys(['log', 'tldr/cache/a', 'tldr/cache/b', 'danmaku/cache/c', 'x'])).toEqual({
-      log: ['log'], tldrCache: ['tldr/cache/a', 'tldr/cache/b'], danmakuCache: ['danmaku/cache/c'], other: ['x'],
+      log: ['log'], digest: [], tldrCache: ['tldr/cache/a', 'tldr/cache/b'], danmakuCache: ['danmaku/cache/c'], other: ['x'],
     });
   });
 

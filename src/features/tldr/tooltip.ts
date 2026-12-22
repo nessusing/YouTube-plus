@@ -2,6 +2,7 @@
 // flips side when there is no room, closes on outside click or Esc.
 
 import { t } from '@/core/i18n';
+import { digestAdd } from '@/features/digest/hook';
 import type { BadgeState, Summary } from './types';
 import { PAGE_FONT } from '@/core/fonts';
 
@@ -22,7 +23,7 @@ const CSS = `
   .match.mismatch { background: rgba(217,48,37,.16); }
   pre { white-space: pre-wrap; margin: 0; font: inherit; }
   .muted { color: var(--muted); }
-  .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 12px; }
   button { all: unset; cursor: pointer; padding: 0 16px; border-radius: 18px; background: var(--btn); font-weight: 500; line-height: 36px; }
   button:hover { background: var(--btnh); }
   button:focus-visible { outline: 2px solid #8ab4f8; }
@@ -91,8 +92,13 @@ export class Tooltip {
         return [h('p', 'muted', s.reason)];
       case 'paused':
         return [h('p', 'muted', s.reason)];
-      case 'unreadable':
-        return [h('p', 'muted', s.reason)];
+      case 'unreadable': {
+        // Notebook may read what the YouTube app could not (F-27).
+        const add = this.renderDigest(videoId, h);
+        const row = h('div', 'row');
+        row.append(...add);
+        return [h('p', 'muted', s.reason), ...(add.length ? [row] : [])];
+      }
       case 'ready':
         return this.renderSummary(videoId, s.summary, h);
       case 'signin':
@@ -147,9 +153,21 @@ export class Tooltip {
       copy.textContent = t('tip.copied');
       setTimeout(() => (copy.textContent = t('tip.copy')), 1500);
     });
-    row.append(regen, copy);
+    row.append(...this.renderDigest(videoId, h), regen, copy);
     out.push(row);
     return out;
+  }
+
+  /** F-27-AC2: worth more than these points, not worth the whole video. */
+  private renderDigest(videoId: string, h: (t: string, c?: string, x?: string) => HTMLElement): HTMLElement[] {
+    const add = digestAdd();
+    if (!add) return [];
+    const b = h('button', '', t('digest.add'));
+    b.addEventListener('click', () => {
+      add(videoId);
+      this.close();
+    });
+    return [b];
   }
 
   private place(): void {

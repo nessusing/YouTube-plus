@@ -103,6 +103,7 @@ const tabs = [
   { id: 'general', label: t('opt.tab.general') },
   { id: 'tldr', label: t('feature.tldr') },
   { id: 'queue', label: t('feature.queue') },
+  { id: 'digest', label: t('feature.digest') },
   { id: 'player', label: t('feature.player') },
   { id: 'danmaku', label: t('feature.danmaku') },
   { id: 'home', label: t('feature.home') },
@@ -640,6 +641,25 @@ group(player, t('opt.player.sub'), undefined, playerList, el('div', { className:
   group(player, t('opt.watch.group'), undefined, el('div', { className: 'stack' }, el('div', { className: 'option' }, sw, body), fromChip));
 }
 
+// ---------- digest later (F-27) ----------
+
+const digestTab = sections.get('digest')!;
+pageHead(digestTab, t('feature.digest'), t('opt.digest.title'), t('opt.digest.sub'));
+{
+  const on = toggle(t('opt.digest.enable'), settings.features.digest, (v) => void update((s) => { s.features.digest = v; }), t('opt.featureDesc.digest'));
+  on.querySelector('input')!.dataset.feature = 'digest';
+  group(digestTab, t('opt.digest.enable'), undefined, on,
+    el('div', { className: 'inline mt' }, button(t('opt.digest.open'), () => send({ type: 'YouTube+/digest', op: 'open' }), 'btn filled')));
+  group(digestTab, t('digest.opt.text'), t('opt.digest.defaults'),
+    radios('digest-text', [['chat', t('digest.mode.chat'), t('opt.digest.chatDesc')], ['report', t('digest.mode.report'), t('opt.digest.reportDesc')]],
+      () => settings.digest.text, (v) => void update((s) => { s.digest.text = v; })));
+  group(digestTab, t('digest.opt.audio'), t('opt.digest.audioHint'),
+    toggle(t('opt.digest.audio'), settings.digest.audio, (v) => void update((s) => { s.digest.audio = v; })),
+    el('div', { className: 'mt' }, radios('digest-voice', [['brief', t('digest.voice.brief'), t('opt.digest.briefDesc')], ['dialogue', t('digest.voice.dialogue'), t('opt.digest.dialogueDesc')]],
+      () => settings.digest.voice, (v) => void update((s) => { s.digest.voice = v; }))));
+  group(digestTab, t('opt.digest.account'), t('opt.digest.accountHint'));
+}
+
 // ---------- compact home page (F-26) ----------
 
 const homeTab = sections.get('home')!;
@@ -1097,6 +1117,8 @@ const STORAGE_ROWS: {
     cat: 'danmakuCache', label: t('opt.storage.danmaku'), unit: t('opt.unit.entries'),
     clear: () => clearCategory('danmakuCache'),
   },
+  // Deleted report by report on its own page (F-27).
+  { cat: 'digest', label: t('feature.digest'), unit: t('opt.unit.entries') },
   { cat: 'other', label: t('opt.storage.other') },
 ];
 

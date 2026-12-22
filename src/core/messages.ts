@@ -1,5 +1,6 @@
 // Messages between content scripts / options page and the service worker.
 
+import type { DigestMessage } from '@/features/digest/messages';
 import type { LogEntry } from './log';
 import type { CheckResult } from './selfcheck';
 
@@ -15,7 +16,8 @@ export type Message =
   | { type: 'YouTube+/tldr-signin' }
   | { type: 'YouTube+/tldr-recheck' }
   /** Danmaku AI placement (F-12): one prompt through the TL;DR queue; answers an AskResult. */
-  | { type: 'YouTube+/dm-ask'; videoId: string; prompt: string };
+  | { type: 'YouTube+/dm-ask'; videoId: string; prompt: string }
+  | DigestMessage;
 
 export type SelfCheckResponse = { results: CheckResult[] };
 

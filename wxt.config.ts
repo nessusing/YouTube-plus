@@ -6,8 +6,10 @@ export default defineConfig({
     name: 'YouTube+',
     description: 'YouTube toolkit: TL;DR, a queue that persists, and player tweaks.',
     // cookies: read SAPISID to sign processSession requests (design §10.5).
-    permissions: ['storage', 'unlimitedStorage', 'tabs', 'declarativeNetRequestWithHostAccess', 'cookies'],
-    host_permissions: ['https://www.youtube.com/*', 'https://gemini.google.com/*', 'https://geminiweb-pa.clients6.google.com/*'],
+    permissions: ['storage', 'unlimitedStorage', 'tabs', 'declarativeNetRequestWithHostAccess', 'cookies', 'alarms'],
+    host_permissions: ['https://www.youtube.com/*', 'https://gemini.google.com/*', 'https://geminiweb-pa.clients6.google.com/*',
+      // F-27: Gemini Notebook, and the three hosts an audio download passes through.
+      'https://notebook.google.com/*', 'https://lh3.googleusercontent.com/*', 'https://lh3.google.com/*', 'https://drum.usercontent.google.com/*'],
     // Declared so the toolbar icon is ours on every site; without it Chrome grays
     // the icon on sites we don't run on (design §2).
     action: {

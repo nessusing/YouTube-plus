@@ -55,6 +55,17 @@ describe('settings page', () => {
     expect((await getSettings()).features).toMatchObject({ danmaku: true, queue: true });
   });
 
+  it('F-27-AC10 F-27-AC1 Digest later: its switch, and what a batch starts with', async () => {
+    expect((await getSettings()).digest).toEqual({ text: 'chat', audio: false, voice: 'brief' });
+    const pick = (name: string, value: string) => change($<HTMLInputElement>(`input[name="${name}"][value="${value}"]`), true);
+    await pick('digest-text', 'report');
+    await pick('digest-voice', 'dialogue');
+    await change(byText(document, 'label', t('opt.digest.audio')).querySelector('input')!, true);
+    expect((await getSettings()).digest).toEqual({ text: 'report', audio: true, voice: 'dialogue' });
+    await change(feature('digest'), false);
+    expect((await getSettings()).features.digest).toBe(false);
+  });
+
   it('F-12-AC1 the danmaku button turned off in a tab stays off after changing something here', async () => {
     const s = await getSettings();
     s.danmaku.active = false;

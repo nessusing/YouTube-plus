@@ -1,6 +1,6 @@
 import { coreChecks } from '@/core/core-checks';
 import { initLang } from '@/core/i18n';
-import { pageCheck } from '@/core/page-checks';
+import { pageCheck, recentYouTubeTab } from '@/core/page-checks';
 import { DANMAKU_PAGE_CHECKS } from '@/features/danmaku/consts';
 import { PLAYER_PAGE_CHECKS } from '@/features/player/consts';
 import { QUEUE_PAGE_CHECKS } from '@/features/queue/consts';
@@ -11,6 +11,12 @@ import { isMessage, type SelfCheckResponse } from '@/core/messages';
 import { runChecks, type SelfCheck } from '@/core/selfcheck';
 import { featureOn, getSettings, onSettingsChanged, withDefaults, type Settings } from '@/core/settings';
 import { tldrChecks } from '@/features/tldr/checks';
+import { digestChecks } from '@/features/digest/checks';
+import { audioStore } from '@/features/digest/audio-store';
+import { NotebookClient } from '@/features/digest/client';
+import { ASK_PORT, type AskReply, type AskRequest, type DigestMessage, type DigestTabOp } from '@/features/digest/messages';
+import { ALARM, DigestService } from '@/features/digest/service';
+import { NotebookError, type ListRef, type QueueSnapshot } from '@/features/digest/types';
 import { installHeaderRule } from '@/features/tldr/client';
 import { TldrService } from '@/features/tldr/service';
 
@@ -50,12 +56,24 @@ export default defineBackground(() => {
   browser.runtime.onConnect.addListener((port) => {
     if (featureOn(settings, 'tldr')) tldr.attach(port);
   });
+  const digestLog = createLogger('digest');
+  const notebook = new NotebookClient(() => settings.tldr.account);
+  const digest = new DigestService({ client: notebook, audio: audioStore, log: digestLog, dequeue: dequeueInTab });
+  browser.alarms.onAlarm.addListener((a) => {
+    if (a.name === ALARM) void digest.resume().catch((e) => digestLog.error('resume failed', e));
+  });
+  // Stopped half way (F-27-AC9): waking up for anything carries on.
+  void digest.resume().catch((e) => digestLog.error('resume failed', e));
+  browser.runtime.onConnect.addListener((port) => {
+    if (port.name === ASK_PORT) port.onMessage.addListener((m: AskRequest) => void answer(digest, port, m));
+  });
   const log = createLogger('core');
 
   // Features append their checks here as they land.
   const checks: SelfCheck[] = [
     ...coreChecks,
     ...tldrChecks(tldr),
+    ...digestChecks(notebook),
     ...QUEUE_PAGE_CHECKS.map((n) => pageCheck('queue', n)),
     ...PLAYER_PAGE_CHECKS.map((n) => pageCheck('player', n)),
     ...DANMAKU_PAGE_CHECKS.map((n) => pageCheck('danmaku', n)),
@@ -83,6 +101,12 @@ export default defineBackground(() => {
           if (r.ok) dmLog.info(`Gemini answer for ${msg.videoId} (${(r.ms / 1000).toFixed(1)} s):\n${r.text}`);
           else dmLog.warn(`Gemini request for ${msg.videoId} failed: ${r.code}${r.detail ? ` (${r.detail})` : ''}`);
           sendResponse(r);
+        });
+        return true;
+      case 'YouTube+/digest':
+        handleDigest(digest, msg).then(sendResponse, (e) => {
+          digestLog.error(`${msg.op} failed`, e);
+          sendResponse(undefined);
         });
         return true;
       case 'YouTube+/open-options':
@@ -136,3 +160,62 @@ async function windowFullscreen(tab: Browser.tabs.Tab | undefined, on: boolean):
   if (was) await browser.windows.update(tab.windowId, { state: was });
 }
 
+
+const toTab = (tab: Browser.tabs.Tab, m: DigestTabOp) =>
+  browser.tabs.sendMessage(tab.id!, { type: 'YouTube+/digest-tab', ...m }, { frameId: 0 }).catch(() => undefined) as Promise<unknown>;
+
+/** Any YouTube tab signed in as the list's channel will do (F-27-AC7). */
+async function dequeueInTab(from: ListRef, videoIds: string[]): Promise<boolean> {
+  for (const tab of await browser.tabs.query({ url: 'https://www.youtube.com/*' })) {
+    if (await toTab(tab, { op: 'remove', from, videoIds })) return true;
+  }
+  return false;
+}
+
+async function openDigestPage(): Promise<void> {
+  const url = browser.runtime.getURL('/reports.html');
+  const [open] = await browser.tabs.query({ url: `${url}*` });
+  if (open?.id === undefined) return void (await browser.tabs.create({ url }));
+  await browser.tabs.update(open.id, { active: true });
+  await browser.windows.update(open.windowId, { focused: true });
+}
+
+/** F-27-AC13: the answer goes out as it grows; it is saved even if the page is closed meanwhile. */
+async function answer(digest: DigestService, port: Browser.runtime.Port, { id, q }: AskRequest): Promise<void> {
+  const send = (m: AskReply) => {
+    try {
+      port.postMessage(m);
+    } catch {
+      // the page is gone
+    }
+  };
+  await digest.ask(id, q, (text) => send({ text })).then(
+    () => send({ done: true }),
+    (e) => send({ error: e instanceof NotebookError ? e.code : 'transient' }),
+  );
+}
+
+async function handleDigest(digest: DigestService, m: DigestMessage): Promise<unknown> {
+  switch (m.op) {
+    case 'open': return openDigestPage();
+    case 'status': return digest.status();
+    case 'start': return digest.start(m.videos, m.from, m.options);
+    case 'refresh': {
+      const tab = await recentYouTubeTab();
+      if (!tab) return { tab: false, ok: false };
+      const s = (await toTab(tab, { op: 'read' })) as QueueSnapshot | undefined;
+      if (s) await digest.setQueue(s);
+      return { tab: true, ok: !!s };
+    }
+    case 'dequeue': return digest.dequeue(m.from, m.videoIds);
+    case 'snapshot': return digest.setQueue(m.snapshot, m.added);
+    case 'hello': return { remove: await digest.waiting(m.identity) };
+    case 'removed': return digest.removed(m.from, m.videoIds);
+    case 'redo': return digest.redo(m.id, m.mode);
+    case 'audio': return digest.makeAudio(m.id, m.voice);
+    case 'keep': return digest.keep(m.id, m.turn, m.kept);
+    case 'unread': return digest.setUnread(m.id, m.unread);
+    case 'delete': return digest.remove(m.id);
+    case 'undo': return digest.restore(m.id);
+  }
+}

@@ -65,7 +65,7 @@ function chose(t: ToolCommand): void {
   post({ event: 'tool', op: t.op, listId: t.listId } as ToIso);
 }
 
-function closeMenus(): void {
+export function closeMenus(): void {
   for (const d of document.querySelectorAll<AnyEl>('ytd-popup-container tp-yt-iron-dropdown')) {
     if (d.opened) (d.close as (() => void) | undefined)?.();
   }
@@ -124,7 +124,7 @@ const newCommand = (x: unknown) =>
 const isNewOurs = (x: unknown) => !!toolOf(newCommand(x));
 
 /** The sheet items a ⋮ button opens, if it is one. */
-function sheetOf(data: unknown): unknown[] | undefined {
+export function sheetOf(data: unknown): unknown[] | undefined {
   const d = data as { iconName?: unknown; onTap?: { innertubeCommand?: { showSheetCommand?: { panelLoadingStrategy?: { inlineContent?: { sheetViewModel?: { content?: { listViewModel?: { listItems?: unknown } } } } } } } } } | undefined;
   if (d?.iconName !== 'MORE_VERT') return undefined;
   const items = d.onTap?.innertubeCommand?.showSheetCommand?.panelLoadingStrategy?.inlineContent?.sheetViewModel?.content?.listViewModel?.listItems;

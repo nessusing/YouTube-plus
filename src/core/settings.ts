@@ -2,9 +2,10 @@
 // settings join this object as each feature lands. The queue's settings are
 // kept per YouTube identity instead (features/queue/profiles.ts, F-05).
 
+import type { DigestOptions } from '@/features/digest/types';
 import { type DanmakuParams, DEFAULT_PARAMS, paramsWithDefaults } from '@/features/danmaku/params';
 
-export type FeatureId = 'tldr' | 'queue' | 'player' | 'danmaku' | 'home';
+export type FeatureId = 'tldr' | 'queue' | 'player' | 'danmaku' | 'home' | 'digest';
 
 /** UI language = YouTube's (core/youtube-lang.ts); TL;DR output is in each video's own language. */
 export type Lang = 'en' | 'zh';
@@ -13,7 +14,7 @@ export function detectLang(): Lang {
   const l = typeof navigator !== 'undefined' ? navigator.language : 'en';
   return /^zh\b/i.test(l) ? 'zh' : 'en';
 }
-export const FEATURES: FeatureId[] = ['tldr', 'queue', 'player', 'danmaku', 'home'];
+export const FEATURES: FeatureId[] = ['tldr', 'queue', 'digest', 'player', 'danmaku', 'home'];
 
 export interface PlayerSettings {
   miniControls: boolean;
@@ -136,12 +137,14 @@ export interface Settings {
   danmaku: DanmakuSettings;
   watch: WatchSettings;
   home: HomeSettings;
+  /** Digest later (F-27): what a batch starts with. */
+  digest: DigestOptions;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   enabled: true,
   lang: 'en',
-  features: { tldr: true, queue: true, player: true, danmaku: false, home: false },
+  features: { tldr: true, queue: true, player: true, danmaku: false, home: false, digest: true },
   player: { miniControls: true, freeDrag: true, stickyPlayer: true, backToTop: true, loopButton: false, miniMinimize: true, pip: true },
   shortcuts: { pip: 'Shift+I' },
   tldr: { titleCheck: true, account: 0, prefetch: true, perHour: 40, perDay: 200, batchSize: 5 },
@@ -155,6 +158,7 @@ export const DEFAULT_SETTINGS: Settings = {
     hideMasthead: false, hideGuide: true, hideChips: true,
     shorts: false, sound: false,
   },
+  digest: { text: 'chat', audio: false, voice: 'brief' },
 };
 
 /** A feature runs only when both the master switch and its own switch are on. */
@@ -191,6 +195,11 @@ export function withDefaults(stored: DeepPartial<Settings> | undefined): Setting
       fromChip: s.watch?.fromChip !== false,
     },
     home: homeWithDefaults(s.home),
+    digest: {
+      text: s.digest?.text === 'report' ? 'report' : 'chat',
+      audio: s.digest?.audio === true,
+      voice: s.digest?.voice === 'dialogue' ? 'dialogue' : 'brief',
+    },
   };
 }
 

@@ -2,6 +2,7 @@
 // The TL;DR icon and its tooltip in a fake page: what a click shows.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLang } from '@/core/i18n';
+import { provideDigestAdd } from '@/features/digest/hook';
 import { Icon } from '@/features/tldr/icon';
 import { Tooltip } from '@/features/tldr/tooltip';
 import type { BadgeState } from '@/features/tldr/types';
@@ -54,6 +55,22 @@ describe('TL;DR icon and tooltip', () => {
     button('Copy')!.click();
     await vi.waitFor(() => expect(button('Copied')).toBeDefined());
     expect(writeText.mock.calls[0]![0]).toMatch(/Only half of it is about cats\.\n\n- First point\n- Second point\n- Third point$/);
+  });
+
+  it('F-27-AC2 F-27-AC1 "Add to Digest later" sits in the tooltip while that feature is on, also when the video could not be read', () => {
+    const add = vi.fn();
+    const t = new Tooltip({ regenerate: vi.fn(), signin: vi.fn(), recheck: vi.fn() });
+    const thumb = document.getElementById('thumb')!;
+    t.open(thumb, 'abcdefghijk', READY);
+    expect(button('Add to Digest later')).toBeUndefined();
+    provideDigestAdd(add);
+    t.open(thumb, 'abcdefghijk', { state: 'unreadable', reason: 'no captions' });
+    expect(button('Add to Digest later')).toBeDefined();
+    t.open(thumb, 'abcdefghijk', READY);
+    button('Add to Digest later')!.click();
+    provideDigestAdd(undefined);
+    expect(add).toHaveBeenCalledWith('abcdefghijk');
+    expect(document.querySelector('ytpp-tldr-tooltip')).toBeNull();
   });
 
   it('F-03-AC12 signed out: says so and offers "Sign in to Gemini" and "I\'ve signed in"', () => {

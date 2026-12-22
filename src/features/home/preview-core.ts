@@ -52,6 +52,26 @@ const RESTART_S = 2;
 /** …and we had it this much further along. */
 const RESUME_GAP_S = 2;
 
+export const MOVED_PX = 5;
+
+export class PointerHold {
+  held = false;
+  private last: { x: number; y: number } | undefined;
+  private from: { x: number; y: number } | undefined;
+
+  hold(): void {
+    this.held = true;
+    this.from = this.last;
+  }
+
+  move(x: number, y: number): void {
+    this.last = { x, y };
+    if (!this.held) return;
+    this.from ??= this.last;
+    if (Math.hypot(x - this.from.x, y - this.from.y) >= MOVED_PX) this.held = false;
+  }
+}
+
 export class PreviewKeeper {
   private pos = new Map<string, number>();
   /** When we last turned the sound on, waiting to see if it held. */

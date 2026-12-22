@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_SOUND_TRIES, PreviewKeeper, SOUND_CHECK_MS, UNSEEN_MS, type PreviewPlayer } from '@/features/home/preview-core';
+import { MAX_SOUND_TRIES, MOVED_PX, PointerHold, PreviewKeeper, SOUND_CHECK_MS, UNSEEN_MS, type PreviewPlayer } from '@/features/home/preview-core';
 
 /** YouTube's hover-preview player, as far as the keeper sees it. */
 class FakePlayer implements PreviewPlayer {
@@ -334,5 +334,32 @@ describe('PreviewKeeper (F-26)', () => {
     p.isMuted = true;
     k.tick(p, 500);
     expect(p.isMuted).toBe(false);
+  });
+});
+
+describe('PointerHold (F-26, D-055)', () => {
+  it('F-26-AC10 holds from where the mouse was until it has really moved', () => {
+    const h = new PointerHold();
+    h.move(100, 100);
+    expect(h.held).toBe(false);
+    h.hold();
+    expect(h.held).toBe(true);
+    h.move(100 + MOVED_PX - 1, 100);
+    expect(h.held).toBe(true);
+    h.move(100 + MOVED_PX, 100);
+    expect(h.held).toBe(false);
+    h.move(100, 100);
+    expect(h.held).toBe(false);
+  });
+
+  it('F-26-AC10 slow movement adds up from the starting point; an unknown one starts at the first move', () => {
+    const h = new PointerHold();
+    h.hold();
+    h.move(50, 50);
+    expect(h.held).toBe(true);
+    for (let i = 1; i < MOVED_PX; i++) h.move(50, 50 + i);
+    expect(h.held).toBe(true);
+    h.move(50, 50 + MOVED_PX);
+    expect(h.held).toBe(false);
   });
 });

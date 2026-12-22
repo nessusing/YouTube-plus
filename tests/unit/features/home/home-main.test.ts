@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HOME_ATTR, HOME_GUIDE_ATTR } from '@/features/home/home-core';
+import { HOME_ATTR, HOME_GUIDE_ATTR, HOME_SOUND_ATTR } from '@/features/home/home-core';
 import { startHomeMain } from '@/features/home/home-main';
 
 const html = document.documentElement;
+const app = document.createElement('ytd-app');
 const youtubeToggle = vi.fn();
 type Drawer = HTMLElement & { persistent: boolean; opened: boolean };
 let drawer: Drawer;
@@ -11,6 +12,7 @@ const burger = () => document.getElementById('guide-button')!.click();
 
 beforeAll(() => {
   vi.useFakeTimers();
+  html.append(app);
   startHomeMain();
 });
 afterAll(() => vi.useRealTimers());
@@ -57,5 +59,28 @@ describe('home page script', () => {
     html.setAttribute(HOME_ATTR, '');
     vi.advanceTimersByTime(1000);
     expect(pauseVideo).toHaveBeenCalled();
+  });
+
+  it('F-26-AC10 the miniplayer closed: the preview under the mouse stays muted until the mouse moves', async () => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="video-preview"><ytd-video-preview class="ytdVideoPreviewActive"><div id="inline-preview-player"></div></ytd-video-preview></div>');
+    document.querySelector('ytd-video-preview')!.getBoundingClientRect = () => new DOMRect(0, 0, 300, 200);
+    let muted = true;
+    Object.assign(document.getElementById('inline-preview-player')!, {
+      getPlayerState: () => 1, isMuted: () => muted, getVideoData: () => ({ video_id: 'b' }), getCurrentTime: () => 1, unMute: () => { muted = false; },
+    });
+    vi.stubGlobal('navigator', { userActivation: { hasBeenActive: true } });
+    html.setAttribute(HOME_SOUND_ATTR, '');
+    const move = (x: number) => window.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: 100 }));
+    app.setAttribute('miniplayer-is-active', '');
+    await Promise.resolve();
+    move(100);
+    app.removeAttribute('miniplayer-is-active');
+    await Promise.resolve();
+    vi.advanceTimersByTime(2000);
+    expect(muted).toBe(true);
+    move(140);
+    vi.advanceTimersByTime(500);
+    expect(muted).toBe(false);
+    vi.unstubAllGlobals();
   });
 });

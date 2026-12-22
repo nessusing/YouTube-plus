@@ -3,8 +3,9 @@
 // feeds" off) is L1 only: turning it off would change the test account.
 import type { BrowserContext, Locator, Page } from '@playwright/test';
 import { expect, test } from '../support/fixtures';
-import { NATIVE_QUEUE_ITEM, OUR_ITEM, videoIdOf } from '../support/ui';
-import { panelData, serviceWorker, storageGet, storageSet } from '../support/yt';
+import { VIDEOS } from '../support/env';
+import { NATIVE_QUEUE_ITEM, OUR_ITEM, toMini, videoIdOf } from '../support/ui';
+import { panelData, player, serviceWorker, storageGet, storageSet } from '../support/yt';
 
 type Stored = { features?: Record<string, boolean>; home?: Record<string, unknown>; tldr?: Record<string, unknown> };
 type Home = Partial<{
@@ -383,6 +384,28 @@ test.describe('F-26 compact home page', () => {
     await leftover(true);
     await expect.poll(async () => (await preview(page)).state).toBe(1);
     await expect.poll(heard, { timeout: 5000 }).toBe(false);
+  });
+
+  test('F-26-AC10 the miniplayer closed with ✕: the preview under the mouse plays muted, and gets its sound once the mouse moves', async ({ page, open, ctx, account }) => {
+    void account;
+    await setHome(ctx, true, { sound: true });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await open(`/watch?v=${VIDEOS.a}&list=RD${VIDEOS.a}`);
+    await expect.poll(async () => (await player(page)).videoId, { timeout: 30_000 }).toBe(VIDEOS.a);
+    await toMini(page);
+    await expect(items(page).nth(3)).toBeVisible({ timeout: 30_000 });
+    await page.locator('ytd-miniplayer #movie_player').hover();
+    const x = await box(page.locator('ytd-miniplayer .ytp-miniplayer-close-button:visible').first());
+    const at = { x: x.x + x.width / 2, y: x.y + x.height / 2 };
+    await page.mouse.click(at.x, at.y);
+    await expect.poll(async () => (await player(page)).mini).toBe(false);
+    await expect.poll(async () => { const p = await preview(page); return p.active && p.state === 1; }, { message: 'a card under the ✕ starts its preview', timeout: 20_000 }).toBe(true);
+    for (let i = 0; i < 8; i++) {
+      expect((await preview(page)).muted, 'muted until the mouse moves').toBe(true);
+      await page.waitForTimeout(250);
+    }
+    await page.mouse.move(at.x - 10, at.y - 10, { steps: 3 });
+    await expect.poll(async () => { const p = await preview(page); return p.state === 1 && p.muted === false; }).toBe(true);
   });
 
   test('F-26-AC12 back to a video it picks up where it was; after a reload it starts over', async ({ page, open, ctx, account }) => {

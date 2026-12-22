@@ -4,8 +4,9 @@
 // page is shown, so every other page keeps YouTube's own behaviour (AC2); only
 // a preview heard but not seen is stopped on any page (D-054).
 
+import { whenElement } from '@/core/dom';
 import { HOME_ATTR, HOME_GUIDE_ATTR, HOME_SHOWN, HOME_SOUND_ATTR } from './home-core';
-import { PreviewKeeper, type PreviewPlayer } from './preview-core';
+import { PointerHold, PreviewKeeper, type PreviewPlayer } from './preview-core';
 
 const TICK_MS = 250;
 /** sessionStorage: the user muted a preview in this tab (AC13). */
@@ -14,6 +15,7 @@ const PREVIEW = '#video-preview ytd-video-preview';
 const PLAYER = '#video-preview #inline-preview-player';
 const MUTE_BUTTON = `${PREVIEW} yt-mute-toggle-button, ${PREVIEW} .ytmMuteButtonButton`;
 const GUIDE_BUTTON = '#guide-button';
+const MINI_ACTIVE_ATTR = 'miniplayer-is-active';
 
 interface PlayerApi extends HTMLElement {
   getPlayerState?: () => number;
@@ -67,12 +69,26 @@ function adapt(p: PlayerApi): PreviewPlayer {
   };
 }
 
+function holdWhenMiniplayerCloses(hold: PointerHold): void {
+  window.addEventListener('mousemove', (e) => hold.move(e.clientX, e.clientY), { capture: true, passive: true });
+  whenElement('ytd-app', (app) => {
+    let mini = app.hasAttribute(MINI_ACTIVE_ATTR);
+    new MutationObserver(() => {
+      const was = mini;
+      mini = app.hasAttribute(MINI_ACTIVE_ATTR);
+      if (was && !mini) hold.hold();
+    }).observe(app, { attributes: true, attributeFilter: [MINI_ACTIVE_ATTR] });
+  });
+}
+
 function startPreview(): void {
+  const hold = new PointerHold();
+  holdWhenMiniplayerCloses(hold);
   const muted = session();
   const keeper = new PreviewKeeper({
     userMuted: muted.get,
     setUserMuted: muted.set,
-    canSound: () => navigator.userActivation?.hasBeenActive ?? true,
+    canSound: () => !hold.held && (navigator.userActivation?.hasBeenActive ?? true),
     wantSound: () => html.hasAttribute(HOME_SOUND_ATTR),
   });
   setInterval(() => {

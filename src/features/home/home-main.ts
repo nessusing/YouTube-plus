@@ -1,7 +1,8 @@
 // F-26, page side (MAIN world): YouTube's hover-preview player (sound,
 // picking up where it was, AC10–AC13) and the side guide as a drawer (AC8).
 // Acts only while the isolated side sets html[data-ytpp-home] and the home
-// page is shown, so every other page keeps YouTube's own behaviour (AC2).
+// page is shown, so every other page keeps YouTube's own behaviour (AC2); only
+// a preview heard but not seen is stopped on any page (D-054).
 
 import { HOME_ATTR, HOME_GUIDE_ATTR, HOME_SHOWN, HOME_SOUND_ATTR } from './home-core';
 import { PreviewKeeper, type PreviewPlayer } from './preview-core';
@@ -22,6 +23,7 @@ interface PlayerApi extends HTMLElement {
   mute?: () => void;
   unMute?: () => void;
   playVideo?: () => void;
+  pauseVideo?: () => void;
   getVideoData?: () => { video_id?: string } | undefined;
 }
 
@@ -61,6 +63,7 @@ function adapt(p: PlayerApi): PreviewPlayer {
     mute: () => p.mute?.(),
     unMute: () => p.unMute?.(),
     play: () => p.playVideo?.(),
+    pause: () => p.pauseVideo?.(),
   };
 }
 
@@ -73,9 +76,12 @@ function startPreview(): void {
     wantSound: () => html.hasAttribute(HOME_SOUND_ATTR),
   });
   setInterval(() => {
-    if (document.hidden || !homeShown()) return;
+    if (document.hidden || !html.hasAttribute(HOME_ATTR)) return;
     const p = document.querySelector<PlayerApi>(PLAYER);
-    keeper.tick(p ? adapt(p) : undefined, performance.now());
+    const preview = p ? adapt(p) : undefined;
+    const now = performance.now();
+    keeper.stopUnseen(preview, now);
+    if (homeShown()) keeper.tick(preview, now);
   }, TICK_MS);
   document.addEventListener('click', (e) => {
     if (homeShown() && (e.target as Element | null)?.closest?.(MUTE_BUTTON)) keeper.userToggledMute();

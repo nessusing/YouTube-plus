@@ -22,6 +22,7 @@ export interface PreviewPlayer {
   mute(): void;
   unMute(): void;
   play(): void;
+  pause(): void;
 }
 
 export interface PreviewStore {
@@ -45,6 +46,7 @@ export const SOUND_CHECK_MS = 1500;
  * this many times in a row on one video: taken as a refusal.
  */
 export const MAX_SOUND_TRIES = 3;
+export const UNSEEN_MS = 500;
 /** YouTube starts a preview over: the time is under this… */
 const RESTART_S = 2;
 /** …and we had it this much further along. */
@@ -60,6 +62,7 @@ export class PreviewKeeper {
   /** Times the sound went off again on this video. */
   private tries = 0;
   private vid: string | undefined;
+  private unseenSince: number | undefined;
 
   constructor(private store: PreviewStore) {}
 
@@ -72,6 +75,18 @@ export class PreviewKeeper {
   gesture(): void {
     this.blocked = false;
     this.tries = 0;
+  }
+
+  stopUnseen(p: PreviewPlayer | undefined, now: number): void {
+    const heardUnseen = !!p && (p.playing() || p.buffering()) && !p.muted() && !p.shown(); // D-054
+    if (!heardUnseen) {
+      this.unseenSince = undefined;
+      return;
+    }
+    this.unseenSince ??= now;
+    if (now - this.unseenSince < UNSEEN_MS) return;
+    this.unseenSince = undefined;
+    p.pause();
   }
 
   tick(p: PreviewPlayer | undefined, now: number): void {
@@ -102,7 +117,7 @@ export class PreviewKeeper {
         } else if (!p.muted()) this.tries = 0; // the sound held
       }
     }
-    if (!p.playing()) return;
+    if (!p.playing() || !p.shown()) return; // D-054
 
     const t = p.time();
     const was = this.pos.get(vid);

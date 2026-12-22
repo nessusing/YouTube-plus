@@ -45,4 +45,17 @@ describe('home page script', () => {
     expect(youtubeToggle).toHaveBeenCalledTimes(2);
     expect(drawer).toMatchObject({ persistent: true, opened: true });
   });
+
+  it('F-26-AC10 a preview heard but not seen is paused on every page, only while the setting is on', () => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="video-preview"><ytd-video-preview><div id="inline-preview-player"></div></ytd-video-preview></div>');
+    document.querySelector('ytd-browse')!.setAttribute('hidden', '');
+    const pauseVideo = vi.fn();
+    Object.assign(document.getElementById('inline-preview-player')!, { getPlayerState: () => 1, isMuted: () => false, getVideoData: () => ({ video_id: 'a' }), pauseVideo });
+    html.removeAttribute(HOME_ATTR);
+    vi.advanceTimersByTime(3000);
+    expect(pauseVideo).not.toHaveBeenCalled();
+    html.setAttribute(HOME_ATTR, '');
+    vi.advanceTimersByTime(1000);
+    expect(pauseVideo).toHaveBeenCalled();
+  });
 });

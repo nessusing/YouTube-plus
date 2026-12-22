@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_SOUND_TRIES, PreviewKeeper, SOUND_CHECK_MS, type PreviewPlayer } from '@/features/home/preview-core';
+import { MAX_SOUND_TRIES, PreviewKeeper, SOUND_CHECK_MS, UNSEEN_MS, type PreviewPlayer } from '@/features/home/preview-core';
 
 /** YouTube's hover-preview player, as far as the keeper sees it. */
 class FakePlayer implements PreviewPlayer {
@@ -27,6 +27,7 @@ class FakePlayer implements PreviewPlayer {
     if (this.blocksSound) this.isPlaying = false;
   }
   play() { this.calls.push('play'); this.isPlaying = true; }
+  pause() { this.calls.push('pause'); this.isPlaying = false; }
 }
 
 function keeper(muted = false, canSound = () => true, sound = () => true) {
@@ -201,6 +202,56 @@ describe('PreviewKeeper (F-26)', () => {
     p.isMuted = true;
     k.tick(p, AFTER + 250);
     expect(p.calls).toEqual(['unMute', 'unMute']);
+  });
+
+  it('F-26-AC10 a preview YouTube left playing out of sight never gets sound, nor is it moved to where it was', () => {
+    const { k } = keeper();
+    const p = new FakePlayer();
+    for (let t = 0; t <= 10; t++) { p.t = t; k.tick(p, t * 1000); }
+    p.calls = [];
+    p.isShown = false;
+    p.isMuted = true;
+    p.t = 0.2;
+    for (let t = 11_000; t < 14_000; t += 250) k.tick(p, t);
+    k.gesture();
+    k.tick(p, 14_000);
+    expect(p.calls).toEqual([]);
+    p.isShown = true;
+    k.tick(p, 14_250);
+    expect(p.calls).toContain('unMute');
+  });
+
+  it('F-26-AC10 a preview heard but not seen is paused, after a moment and again if YouTube restarts it', () => {
+    const { k } = keeper();
+    const p = new FakePlayer();
+    p.isMuted = false;
+    p.isShown = false;
+    k.stopUnseen(p, 0);
+    expect(p.calls).toEqual([]);
+    k.stopUnseen(p, UNSEEN_MS);
+    expect(p.calls).toEqual(['pause']);
+    p.isPlaying = false;
+    p.isBuffering = true;
+    k.stopUnseen(p, 5000);
+    k.stopUnseen(p, 5000 + UNSEEN_MS);
+    expect(p.calls).toEqual(['pause', 'pause']);
+  });
+
+  it('F-26-AC10 a preview on screen, a muted one, or one shown again in time is not paused', () => {
+    const { k } = keeper();
+    const p = new FakePlayer();
+    p.isMuted = false;
+    for (let t = 0; t < 3000; t += 250) k.stopUnseen(p, t);
+    p.isShown = false;
+    k.stopUnseen(p, 3000);
+    p.isShown = true;
+    k.stopUnseen(p, 3250);
+    p.isShown = false;
+    k.stopUnseen(p, 3000 + UNSEEN_MS);
+    p.isMuted = true;
+    for (let t = 4000; t < 7000; t += 250) k.stopUnseen(p, t);
+    k.stopUnseen(undefined, 7000);
+    expect(p.calls).toEqual([]);
   });
 
   it('F-26-AC11 does nothing when no preview plays (YouTube\'s "Playback in feeds" off)', () => {

@@ -348,6 +348,43 @@ test.describe('F-26 compact home page', () => {
     await expect.poll(async () => (await preview(page)).state).not.toBe(1);
   });
 
+  test('F-26-AC10 a preview YouTube left playing out of sight makes no sound: on the home page, nor on the video page after a click', async ({ page, open, ctx, account }) => {
+    void account;
+    // YouTube's own late start (D-054), done by hand: it needs a slow network and the right millisecond.
+    const leftover = (sound: boolean) => page.evaluate((sound) => {
+      const p = document.querySelector('#video-preview #inline-preview-player') as HTMLElement & { mute(): void; unMute(): void; playVideo(): void };
+      if (sound) p.unMute();
+      else p.mute();
+      p.playVideo();
+    }, sound);
+    const heard = async () => { const p = await preview(page); return p.state === 1 && !p.muted; };
+
+    await setHome(ctx, true, { sound: true });
+    await openHome(page, open);
+    await hoverPlay(page, videos(page).first());
+    await expect.poll(heard).toBe(true);
+    await away(page);
+    await expect.poll(async () => (await preview(page)).state).toBe(2);
+
+    await leftover(false);
+    await expect.poll(async () => (await preview(page)).state).toBe(1);
+    expect((await preview(page)).active).toBe(false);
+    for (let i = 0; i < 8; i++) {
+      expect(await heard(), 'sound from a preview that is not on screen').toBe(false);
+      await page.waitForTimeout(250);
+    }
+
+    await hoverPlay(page, videos(page).nth(1));
+    await expect.poll(heard).toBe(true);
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(page).toHaveURL(/\/watch/);
+    await expect.poll(async () => (await preview(page)).state).toBe(2);
+    await leftover(true);
+    await expect.poll(async () => (await preview(page)).state).toBe(1);
+    await expect.poll(heard, { timeout: 5000 }).toBe(false);
+  });
+
   test('F-26-AC12 back to a video it picks up where it was; after a reload it starts over', async ({ page, open, ctx, account }) => {
     void account;
     await setHome(ctx, true);

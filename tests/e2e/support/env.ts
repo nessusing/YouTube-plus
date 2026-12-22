@@ -6,7 +6,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const PROFILE_DIR = process.env.YTPP_E2E_PROFILE ?? join(homedir(), '.cache', 'ytpp-e2e-profile');
-export const EXTENSION_DIR = fileURLToPath(new URL('../../../.output/chrome-mv3', import.meta.url));
+export const BUILD_DIR = fileURLToPath(new URL('../../../.output/chrome-mv3', import.meta.url));
+/** The build as the browser loads it, copied by global-setup.ts with a version of its own (see there). */
+export const EXTENSION_DIR = fileURLToPath(new URL('../.out/extension', import.meta.url));
 
 /** Every list the suite creates starts with this; nothing else may be edited or deleted. */
 export const LIST_PREFIX = 'YouTube+ e2e';

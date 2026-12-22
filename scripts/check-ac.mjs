@@ -3,17 +3,19 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const read = (path) => readFileSync(`docs/${path}`, 'utf8');
-const features = [...read('SPEC.md').matchAll(/^\| \[(F-\d+)\]\((specs\/[^)]+)\)\s*\|[^|]+\|\s*✅/gm)];
-if (!features.length) throw new Error('docs/SPEC.md: no released features found');
+const features = [...read('SPEC.md').matchAll(/^\| \[(F-\d+)\]\((specs\/[^)]+)\)\s*\|[^|]+\|\s*(✅|🚧)?/gmu)].filter((m) => m[3]);
+if (!features.some((m) => m[3] === '✅')) throw new Error('docs/SPEC.md: no released features found');
 
 const expected = new Set();
-for (const [, feature, path] of features) {
+/** Of features still in development: may have tests, need not yet. */
+const optional = new Set();
+for (const [, feature, path, state] of features) {
   const criteria = [...read(path).matchAll(/^- (F-\d+-AC\d+)\b/gm)];
   if (!criteria.length) throw new Error(`${path}: no acceptance criteria found`);
   for (const [, id] of criteria) {
     if (!id.startsWith(`${feature}-`)) throw new Error(`${path}: unexpected ${id}`);
-    if (expected.has(id)) throw new Error(`${path}: duplicate ${id}`);
-    expected.add(id);
+    if (expected.has(id) || optional.has(id)) throw new Error(`${path}: duplicate ${id}`);
+    (state === '✅' ? expected : optional).add(id);
   }
 }
 
@@ -40,7 +42,7 @@ function titles(suite) {
 const names = [...unit.map((test) => test.name), ...e2e.suites.flatMap(titles)];
 const actual = new Set(names.flatMap((name) => name.match(/\bF-\d+-AC\d+\b/g) ?? []));
 const missing = [...expected].filter((id) => !actual.has(id));
-const unknown = [...actual].filter((id) => !expected.has(id));
+const unknown = [...actual].filter((id) => !expected.has(id) && !optional.has(id));
 if (missing.length) console.error('Missing tests:', missing.join(', '));
 if (unknown.length) console.error('Unknown test IDs:', unknown.join(', '));
 if (missing.length || unknown.length) process.exitCode = 1;

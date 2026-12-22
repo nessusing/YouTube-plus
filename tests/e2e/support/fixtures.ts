@@ -62,7 +62,8 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     await waitForExtension(helper);
     const hl = await pageLang(helper);
     if (!/^en\b/i.test(hl)) throw new Error(`YouTube is shown in "${hl}" even with PREF hl=en: set this account's YouTube language to English (avatar → Language) in the e2e profile`);
-    await expect.poll(() => extensionLang(ctx), { message: 'the extension did not follow YouTube to English' }).toBe('en');
+    // Nothing stored yet (a fresh copy of the extension): it goes by the browser, which is in English.
+    await expect.poll(async () => (await extensionLang(ctx)) ?? 'en', { message: 'the extension did not follow YouTube to English' }).toBe('en');
     const me = await rpc<Identity>(helper, 'identity');
     if (!me.loggedIn || !me.key) throw new Error('not signed in to YouTube in the e2e profile: run npm run e2e:login');
     const left = await TestLists.sweep(helper);

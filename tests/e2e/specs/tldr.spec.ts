@@ -66,15 +66,15 @@ test('F-03-AC2 the icons stay under the masthead and the miniplayer', async ({ p
   const icons = page.locator('#secondary ytpp-tldr-icon');
   await expect.poll(() => icons.count(), { timeout: 30_000 }).toBeGreaterThan(3);
   // Scroll one icon up under the masthead: the masthead is what shows there.
-  const covered = await icons.nth(2).evaluate(async (h) => {
+  // Scrolled again on each try: the page can still be moving under the first scroll.
+  await expect.poll(() => icons.nth(2).evaluate(async (h) => {
     const r = h.getBoundingClientRect();
     window.scrollBy({ top: r.top + r.height / 2 - 28, behavior: 'instant' });
     await new Promise((res) => setTimeout(res, 300));
     const q = h.getBoundingClientRect();
     const hit = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
     return { underMasthead: q.top < 56, hitIsIcon: hit === h, hitInMasthead: !!hit?.closest('#masthead-container, ytd-masthead') };
-  });
-  expect(covered).toEqual({ underMasthead: true, hitIsIcon: false, hitInMasthead: true });
+  })).toEqual({ underMasthead: true, hitIsIcon: false, hitInMasthead: true });
 
   // The miniplayer over the page below: an icon behind it does not show through.
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));

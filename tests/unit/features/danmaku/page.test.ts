@@ -7,6 +7,7 @@ import { setLang, t } from '@/core/i18n';
 import { saveSettings, withDefaults, type Settings } from '@/core/settings';
 import { DANMAKU_CACHE_PREFIX } from '@/core/storage-usage';
 import { startDanmaku } from '@/features/danmaku';
+import { playerToShow } from '@/features/danmaku/overlay';
 import { toasts } from '../../../support/toasts';
 import { comment } from './helpers';
 
@@ -147,5 +148,27 @@ describe('settings changed on a live video', () => {
     input()!.value = 'half a sentence';
     await change((s) => { s.danmaku.debug = !s.danmaku.debug; });
     expect(input()!.value).toBe('half a sentence');
+  });
+});
+
+describe('where cards may show', () => {
+  it('F-12-AC2 the watch page only: not popped out, not in the miniplayer, not during an ad', () => {
+    history.pushState(null, '', '/watch?v=video000001');
+    const player = document.querySelector('#movie_player')!;
+    expect(playerToShow()).toBe(player);
+    document.documentElement.setAttribute('data-ytpp-pip', '');
+    expect(playerToShow()).toBeNull();
+    document.documentElement.removeAttribute('data-ytpp-pip');
+    for (const cls of ['ad-showing', 'ytp-player-minimized']) {
+      player.classList.add(cls);
+      expect(playerToShow()).toBeNull();
+      player.classList.remove(cls);
+    }
+    const app = document.body.appendChild(document.createElement('ytd-app'));
+    app.setAttribute('miniplayer-is-active', '');
+    expect(playerToShow()).toBeNull();
+    app.remove();
+    history.pushState(null, '', '/');
+    expect(playerToShow()).toBeNull();
   });
 });

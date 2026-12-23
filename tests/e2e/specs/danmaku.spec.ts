@@ -448,6 +448,23 @@ test.describe('comment danmaku', () => {
     await expectCard(page, 'everyone waits for');
   });
 
+  test('F-12-AC14 the side panel lists the comments beside the player and loads more at the end', async ({ page, open, ctx }) => {
+    await setDanmaku(ctx, true, { style: 'panel' });
+    await openWatch(page, open, VIDEOS.b);
+    const panel = page.locator('#movie_player .ytpp-dm-panel');
+    const rows = panel.locator('.list .c');
+    await expect(rows.nth(4)).toBeVisible({ timeout: 30_000 });
+    await expect(rows.first().locator('.avatar').first()).toBeVisible();
+    const [box, player] = [(await panel.boundingBox())!, (await page.locator('#movie_player').boundingBox())!];
+    expect(box.x).toBeGreaterThan(player.x + player.width / 2);
+    expect(box.x + box.width).toBeLessThanOrEqual(player.x + player.width);
+    const before = await rows.count();
+    await expect.poll(async () => {
+      await panel.locator('.list').evaluate((l) => { l.scrollTop = l.scrollHeight; });
+      return rows.count();
+    }, { timeout: 30_000 }).toBeGreaterThan(before);
+  });
+
   test('F-12-AC3 another video: its own cards only', async ({ page, open, ctx }) => {
     await seed(ctx, VIDEOS.a, [{ id: 's', text: LONG, stamped: true }]);
     await seed(ctx, VIDEOS.c, [{ id: 'o', text: OTHER, stamped: true }]);

@@ -173,8 +173,11 @@ test.describe('F-25 From <channel> chip', () => {
   });
 
   test('F-25-AC5 a channel with no other videos gets no chip', async ({ page, open }) => {
-    // VIDEOS.zoo is its channel's only video.
-    await watch(page, open, VIDEOS.zoo);
+    // VIDEOS.zoo is its channel's only video. YouTube may give it no chip bar at all, so no watch().
+    const asked = page.waitForResponse((r) => r.url().includes('/youtubei/v1/browse') && (r.request().postData() ?? '').includes('EgZ2aWRlb3PyBgQKAjoA'), { timeout: 30_000 });
+    await page.setViewportSize({ width: 1400, height: 1000 });
+    await open(`/watch?v=${VIDEOS.zoo}`);
+    await asked;
     await page.waitForTimeout(4000);
     const texts = await chipTexts(page);
     expect(texts.some((t) => t.startsWith('From '))).toBe(false);

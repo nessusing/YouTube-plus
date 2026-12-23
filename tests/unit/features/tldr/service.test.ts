@@ -46,6 +46,16 @@ describe('TL;DR service', () => {
     await vi.waitFor(() => expect(tab.last('jNQXAC9IVRw')).toBe('ready'));
   });
 
+  it('F-03-AC14 F-03-AC12 a check that does not get through says so, and does not count as signed in', async () => {
+    const { svc } = service();
+    const tokens = vi.spyOn(svc.client, 'tokens').mockRejectedValue(auth());
+    await svc.probe();
+    expect(await svc.status()).toMatchObject({ gemini: 'signedOut', unreached: false });
+    tokens.mockRejectedValue(new TypeError('Failed to fetch'));
+    await svc.probe();
+    expect(await svc.status()).toMatchObject({ gemini: 'signedOut', unreached: true });
+  });
+
   it('F-03-AC12 signed out: icons say "sign in", nothing is sent to Gemini, even on a click', async () => {
     const { svc, tab, summarize } = service();
     vi.spyOn(svc.client, 'tokens').mockRejectedValue(auth());

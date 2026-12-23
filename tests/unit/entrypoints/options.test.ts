@@ -21,13 +21,23 @@ const change = async (input: HTMLInputElement, value: string | boolean) => {
 };
 const feature = (f: string) => $<HTMLInputElement>(`input[data-feature="${f}"]`);
 
+/** What the service worker is asked, and what it says about the two sign-ins. */
+const asked: { type: string; op?: string; fresh?: boolean }[] = [];
+let tldr = { gemini: 'unknown', unreached: false, account: 0, breaker: { state: 'closed' }, counters: { hour: [], dayCount: 0 }, queued: 0, running: 0 };
+let notebook: object = { signedIn: true };
+const tab = (key: MsgKey) => byText(document, '[role=tab]', t(key)).click();
+const banner = () => [...document.querySelectorAll<HTMLElement>('#banner .status-row')].filter((r) => !r.hidden).map((r) => r.querySelector('.status-label')!.textContent);
+
 beforeAll(async () => {
   fakeBrowser.reset();
   setLang('en');
   const s = withDefaults(undefined);
   s.lang = 'en';
   await saveSettings(s);
-  vi.spyOn(fakeBrowser.runtime, 'sendMessage').mockImplementation((async () => undefined) as never);
+  vi.spyOn(fakeBrowser.runtime, 'sendMessage').mockImplementation((async (m: { type: string; op?: string }) => {
+    asked.push(m);
+    return m.type === 'YouTube+/tldr-status' ? tldr : m.op === 'status' ? notebook : undefined;
+  }) as never);
   vi.spyOn(fakeBrowser.tabs, 'query').mockImplementation((async () => []) as never);
   Object.assign(fakeBrowser.storage.local, { getBytesInUse: async () => 0 });
   // No preview animation or status polling behind the tests' back.
@@ -53,6 +63,51 @@ describe('settings page', () => {
   it('F-01-AC1 a feature switch is saved on its own', async () => {
     await change(feature('danmaku'), true);
     expect((await getSettings()).features).toMatchObject({ danmaku: true, queue: true });
+  });
+
+  it('F-03-AC14 with TL;DR off, its tab still says whether Gemini is connected, and Check works', async () => {
+    await change(feature('tldr'), false);
+    expect(banner()).toEqual(['YouTube', 'Notebook']);
+    tldr = { ...tldr, gemini: 'ok' };
+    tab('feature.tldr');
+    await tick();
+    expect(banner()).toEqual(['YouTube', 'Gemini', 'Notebook']);
+    const panelText = () => panel(1).textContent!;
+    expect(panelText()).toContain(t('opt.tldr.off'));
+    expect(panelText()).toContain('Connected to gemini.google.com/u/0');
+    asked.length = 0;
+    tldr = { ...tldr, gemini: 'signedOut' };
+    byText(panel(1), 'button', 'Check').click();
+    await tick();
+    expect(asked.map((m) => m.type)).toContain('YouTube+/tldr-recheck');
+    expect(panelText()).toContain('Not signed in to Gemini');
+    tldr = { ...tldr, gemini: 'ok', unreached: true };
+    byText(panel(1), 'button', 'Check').click();
+    await tick();
+    expect(panelText()).toContain('Could not reach Gemini');
+    tldr = { ...tldr, gemini: 'unknown', unreached: false };
+    byText(panel(1), 'button', 'Check').click();
+    await tick();
+    expect(panelText()).toContain('Could not reach Gemini');
+    // An answer of "unknown" must not set off another check, and another.
+    expect(asked.filter((m) => m.type === 'YouTube+/tldr-recheck')).toHaveLength(3);
+    tab('opt.tab.general');
+    await change(feature('tldr'), true);
+  });
+
+  it('F-27-AC16 the Digest later tab says whether Notebook is connected; Check looks again', async () => {
+    tab('feature.digest');
+    await tick();
+    const here = () => document.querySelector('#panels > section:not([hidden])')!.textContent!;
+    expect(here()).toContain('Connected to Gemini Notebook (account 0)');
+    notebook = { signedIn: false, error: 'auth' };
+    byText(document.querySelector('#panels > section:not([hidden])')!, 'button', 'Check').click();
+    await tick();
+    expect(asked.at(-1)).toMatchObject({ op: 'status', fresh: true });
+    expect(here()).toContain('Not signed in to Gemini Notebook');
+    expect($('#banner').textContent).toContain('Not signed in to Gemini Notebook');
+    notebook = { signedIn: true };
+    tab('opt.tab.general');
   });
 
   it('F-27-AC10 F-27-AC1 Digest later: its switch, and what a batch starts with', async () => {

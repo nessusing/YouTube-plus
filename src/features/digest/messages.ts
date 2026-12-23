@@ -5,7 +5,8 @@ import type { DigestOptions, DigestStatus, ListRef, QueueSnapshot, TextMode, Vid
 
 export type DigestOp =
   | { op: 'open' }
-  | { op: 'status' }
+  /** `fresh`: look at the sign-in again, not at what was found minutes ago. */
+  | { op: 'status'; fresh?: boolean }
   | { op: 'start'; videos: VideoInfo[]; from?: ListRef; options: DigestOptions }
   /** Read the playlist again through a YouTube tab; answers whether there was one. */
   | { op: 'refresh' }
@@ -17,7 +18,6 @@ export type DigestOp =
   | { op: 'removed'; from: ListRef; videoIds: string[] }
   | { op: 'redo'; id: string; mode: TextMode }
   | { op: 'audio'; id: string; voice: Voice }
-  | { op: 'keep'; id: string; turn: number; kept: boolean }
   | { op: 'unread'; id: string; unread: boolean }
   | { op: 'delete'; id: string }
   | { op: 'undo'; id: string };

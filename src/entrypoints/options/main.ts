@@ -10,6 +10,7 @@ import { PROFILE_PREFIX, PROTOCOL_ERROR_KEY } from '@/features/queue/keys';
 import type { QueueOp, QueueRequest, QueueResponse } from '@/features/queue/messages';
 import { getProfile, updateProfile, type Identity } from '@/features/queue/profiles';
 import type { PlaylistRef } from '@/features/queue/rpc';
+import type { DigestStatus } from '@/features/digest/types';
 import type { TldrStatus } from '@/features/tldr/service';
 import { clearCategory, DANMAKU_CACHE_PREFIX, formatBytes, getStorageUsage, type StorageCategory } from '@/core/storage-usage';
 import { DEFAULT_SETTINGS, FEATURES, featureOn, getSettings, HOME_GAP_MAX, HOME_GAP_MIN, HOME_PER_ROW_MAX, HOME_PER_ROW_MIN, onSettingsChanged, saveSettings, SCROLL_SPEED_MAX, SCROLL_SPEED_MIN, type FeatureId, type HomeSettings, type NotifySettings, type PlayerSettings, type Settings, DANMAKU_STYLES, type DanmakuStyle } from '@/core/settings';
@@ -119,10 +120,14 @@ const panels = document.getElementById('panels')!;
 const sections = new Map<TabId, HTMLElement>();
 const buttons = new Map<TabId, HTMLButtonElement>();
 
+let tabNow: TabId = 'general';
 function selectTab(id: TabId) {
+  tabNow = id;
   for (const [k, s] of sections) s.hidden = k !== id;
   for (const [k, b] of buttons) b.setAttribute('aria-selected', String(k === id));
   void renderTldr();
+  if (id === 'digest') void checkNotebook();
+  else renderNotebook();
   if (id === 'storage') void renderStorage();
   if (id === 'danmaku') {
     syncDanmakuOff();
@@ -189,6 +194,8 @@ syncFeatureList();
 
 const tldrTab = sections.get('tldr')!;
 pageHead(tldrTab, t('feature.tldr'), t('opt.tldr.title'), t('opt.tldr.sub'));
+const tldrOff = el('p', { className: 'hint warn', textContent: t('opt.tldr.off') });
+tldrTab.append(tldrOff);
 
 function numberInput(get: () => number, set: (s: Settings, v: number) => void, min = 0, max = Infinity): HTMLInputElement {
   const input = el('input', { type: 'number', min: String(min), step: '1', value: String(get()), className: 'field num' });
@@ -204,11 +211,24 @@ function numberInput(get: () => number, set: (s: Settings, v: number) => void, m
 // Gemini connection: the one thing a new user has to do (F-03-AC12).
 const connState = el('span', { className: 'state', textContent: t('opt.tldr.connUnknown') });
 const signinBtn = button(t('opt.tldr.signin'), () => send({ type: 'YouTube+/tldr-signin' }), 'btn filled');
-const recheckBtn = button(t('opt.tldr.recheck'), async () => {
-  recheckBtn.disabled = true;
-  try { await send({ type: 'YouTube+/tldr-recheck' }); } finally { recheckBtn.disabled = false; }
-  await renderTldr();
-});
+const recheckBtn = button(t('opt.tldr.recheck'), checkGemini);
+/** F-03-AC14: look now and show it, whether TL;DR is on or not. */
+let checkingGemini: Promise<void> | undefined;
+let geminiAsked = false;
+function checkGemini(): Promise<void> {
+  checkingGemini ??= (async () => {
+    geminiAsked = true;
+    recheckBtn.disabled = true;
+    for (const s of [connState, gmState]) setState(s, '', t('opt.tldr.checking'));
+    gmActions.hidden = true;
+    await send({ type: 'YouTube+/tldr-recheck' }).catch(() => {});
+  })().finally(() => {
+    checkingGemini = undefined;
+    recheckBtn.disabled = false;
+    return renderTldr();
+  });
+  return checkingGemini;
+}
 const signinHint = hint(t('opt.tldr.signinHint'));
 group(tldrTab, t('opt.tldr.gemini'), t('opt.tldr.geminiDesc'),
   row(t('opt.tldr.conn'), inline(connState), inline(signinBtn, recheckBtn), signinHint),
@@ -250,6 +270,11 @@ group(tldrTab, t('opt.tldr.status'), undefined, tldrStatus, el('div', { classNam
 const YT_SIGNIN = 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F';
 const openYouTube = () => browser.tabs.create({ url: 'https://www.youtube.com/' });
 
+const openNotebook = () => browser.tabs.create({ url: `https://notebook.google.com/?authuser=${settings.tldr.account}` });
+const digestConn = el('span', { className: 'state' });
+const digestSignin = button(t('digest.signin'), openNotebook, 'btn filled');
+const digestCheck = button(t('opt.tldr.recheck'), () => checkNotebook(true));
+
 const banner = document.getElementById('banner')!;
 banner.className = 'status';
 const ytState = el('span', { className: 'state' });
@@ -258,7 +283,10 @@ const gmState = el('span', { className: 'state' });
 const gmActions = el('span', { className: 'inline' },
   button(t('opt.tldr.signin'), () => send({ type: 'YouTube+/tldr-signin' }), 'btn filled'));
 const gmRow = el('div', { className: 'status-row' }, el('span', { className: 'status-label', textContent: 'Gemini' }), gmState, gmActions);
-banner.append(el('div', { className: 'status-row' }, el('span', { className: 'status-label', textContent: 'YouTube' }), ytState, ytActions), gmRow);
+const nbState = el('span', { className: 'state' });
+const nbActions = el('span', { className: 'inline' }, button(t('digest.signin'), openNotebook, 'btn filled'));
+const nbRow = el('div', { className: 'status-row' }, el('span', { className: 'status-label', textContent: 'Notebook' }), nbState, nbActions);
+banner.append(el('div', { className: 'status-row' }, el('span', { className: 'status-label', textContent: 'YouTube' }), ytState, ytActions), gmRow, nbRow);
 banner.hidden = false;
 
 function setState(span: HTMLElement, kind: 'ok' | 'bad' | '', text: string) {
@@ -267,20 +295,21 @@ function setState(span: HTMLElement, kind: 'ok' | 'bad' | '', text: string) {
 }
 
 async function renderTldr() {
-  if (!featureOn(settings, 'tldr')) {
-    gmRow.hidden = true;
-    for (const g of tldrNeedsGemini) g.classList.remove('dim');
-    return;
-  }
+  const on = featureOn(settings, 'tldr');
+  const wanted = on || tabNow === 'tldr';
+  tldrOff.hidden = on;
+  gmRow.hidden = !wanted;
+  if (!wanted || checkingGemini) return;
   try {
     const st = await send<TldrStatus>({ type: 'YouTube+/tldr-status' });
+    // Once by itself; after that, only when asked: never round and round.
+    if (st.gemini === 'unknown' && !geminiAsked) return void checkGemini();
     const out = st.gemini === 'signedOut';
-    const kind = st.gemini === 'ok' ? 'ok' : out ? 'bad' : '';
-    const text = st.gemini === 'ok' ? t('opt.tldr.connOk', { n: st.account })
-      : out ? t('opt.tldr.connOut', { n: st.account }) : t('opt.tldr.connUnknown');
+    const kind = st.unreached ? '' : st.gemini === 'ok' ? 'ok' : out ? 'bad' : '';
+    const text = st.unreached ? t('opt.tldr.connFail') : st.gemini === 'ok' ? t('opt.tldr.connOk', { n: st.account })
+      : out ? t('opt.tldr.connOut', { n: st.account }) : t('opt.tldr.connFail');
     setState(connState, kind, text);
     setState(gmState, kind, text);
-    gmRow.hidden = false;
     gmActions.hidden = signinBtn.hidden = signinHint.hidden = !out;
     for (const g of tldrNeedsGemini) {
       g.classList.toggle('dim', out);
@@ -301,6 +330,33 @@ async function renderTldr() {
 }
 // Cheap (no network): keeps the Gemini status current, e.g. after signing in elsewhere.
 setInterval(() => void renderTldr(), 3000);
+
+// Gemini Notebook, for Digest later (F-27-AC16).
+let notebook: DigestStatus | undefined;
+let checkingNotebook = false;
+function renderNotebook() {
+  nbRow.hidden = !featureOn(settings, 'digest') && tabNow !== 'digest';
+  const ok = !!notebook && !notebook.error;
+  const text = checkingNotebook || !notebook ? t('opt.tldr.checking') : ok ? t('opt.digest.connOk', { n: settings.tldr.account }) : t(`digest.fail.${notebook.error!}`);
+  for (const s of [nbState, digestConn]) setState(s, checkingNotebook || !notebook ? '' : ok ? 'ok' : 'bad', text);
+  nbActions.hidden = digestSignin.hidden = notebook?.error !== 'auth';
+  digestCheck.disabled = checkingNotebook;
+}
+async function checkNotebook(fresh = false) {
+  if (checkingNotebook) return;
+  checkingNotebook = true;
+  renderNotebook();
+  const r = await send<DigestStatus | undefined>({ type: 'YouTube+/digest', op: 'status', fresh }).catch(() => undefined);
+  notebook = r ?? { signedIn: false, error: 'transient' };
+  checkingNotebook = false;
+  renderNotebook();
+}
+// Back from signing in.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (connState.classList.contains('bad') && !gmRow.hidden) void checkGemini();
+  if (notebook?.error && !nbRow.hidden) void checkNotebook(true);
+});
 
 // ---------- queue (F-05) ----------
 // Queue settings belong to a YouTube identity (channel); this page edits the
@@ -650,6 +706,7 @@ pageHead(digestTab, t('feature.digest'), t('opt.digest.title'), t('opt.digest.su
   on.querySelector('input')!.dataset.feature = 'digest';
   group(digestTab, t('opt.digest.enable'), undefined, on,
     el('div', { className: 'inline mt' }, button(t('opt.digest.open'), () => send({ type: 'YouTube+/digest', op: 'open' }), 'btn filled')));
+  group(digestTab, t('opt.digest.conn'), undefined, el('div', { className: 'inline' }, digestConn), el('div', { className: 'inline mt' }, digestSignin, digestCheck));
   group(digestTab, t('digest.opt.text'), t('opt.digest.defaults'),
     radios('digest-text', [['chat', t('digest.mode.chat'), t('opt.digest.chatDesc')], ['report', t('digest.mode.report'), t('opt.digest.reportDesc')]],
       () => settings.digest.text, (v) => void update((s) => { s.digest.text = v; })));
@@ -658,6 +715,8 @@ pageHead(digestTab, t('feature.digest'), t('opt.digest.title'), t('opt.digest.su
     el('div', { className: 'mt' }, radios('digest-voice', [['brief', t('digest.voice.brief'), t('opt.digest.briefDesc')], ['dialogue', t('digest.voice.dialogue'), t('opt.digest.dialogueDesc')]],
       () => settings.digest.voice, (v) => void update((s) => { s.digest.voice = v; }))));
   group(digestTab, t('opt.digest.account'), t('opt.digest.accountHint'));
+  // Switched on: its row in the banner wants an answer.
+  onChange.push(() => { if (featureOn(settings, 'digest') && !notebook) void checkNotebook(); else renderNotebook(); });
 }
 
 // ---------- compact home page (F-26) ----------
@@ -1259,8 +1318,9 @@ await loadLog();
 await renderStorage();
 await renderQueue();
 // Find out now whether Gemini is signed in, so the banner shows right away.
-if (featureOn(settings, 'tldr')) await send({ type: 'YouTube+/tldr-recheck' }).catch(() => {});
-await renderTldr();
+if (featureOn(settings, 'digest')) void checkNotebook();
+if (featureOn(settings, 'tldr')) await checkGemini();
+else await renderTldr();
 if (logFilter) logBox.scrollIntoView();
 if (hash === 'install') {
   history.replaceState(null, '', location.pathname);

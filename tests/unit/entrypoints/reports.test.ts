@@ -164,7 +164,7 @@ describe('managing', () => {
     expect($('h1').textContent).toBe('Title r2');
   });
 
-  it('F-27-AC13 asking: the answer grows, then stays; suggestions go once used; an answer can join the report', async () => {
+  it('F-27-AC13 asking: the answer grows, then stays; all under the report; suggestions go once used; Copy takes the answers along', async () => {
     byText('.suggest button', 'Why so?').click();
     expect(ports[0]!.sent).toEqual([{ id: 'r2', q: 'Why so?' }]);
     ports[0]!.reply({ text: 'Because' });
@@ -174,10 +174,13 @@ describe('managing', () => {
     ports[0]!.reply({ done: true });
     expect(all('.question')).toHaveLength(1);
     expect(all('.suggest button')).toHaveLength(0);
-    byText('.answer button', 'Add to report').click();
-    expect(last('keep')).toMatchObject({ id: 'r2', turn: 0, kept: true });
-    await put(report('r2', { chat: [{ q: 'Why so?', a: 'Because of X.', kept: true }] }));
-    expect($('.kept').textContent).toBe('Why so?Because of X.');
+    // One column: the report, then the follow-ups, then the box to ask in (D-058).
+    expect([...$('#article').children].map((e) => e.id)).toEqual(['report', 'ask']);
+    expect([...$('#ask').children].map((e) => e.id)).toEqual(['ask-title', 'turns', 'ask-form']);
+    const writeText = vi.fn(async (_: string) => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    byText('.pill', 'Copy').click();
+    expect(writeText.mock.calls[0]![0]).toMatch(/## Part\n- fact\n\n## Why so\?\n\nBecause of X\.$/);
   });
 
   it('F-27-AC13 a failed question says why and can be asked again', () => {

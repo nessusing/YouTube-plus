@@ -366,14 +366,6 @@ export class DigestService {
     });
   }
 
-  async keep(id: string, turn: number, kept: boolean): Promise<void> {
-    await this.load();
-    const r = this.reports.get(id);
-    if (!r?.chat[turn]) return;
-    r.chat[turn].kept = kept;
-    await this.save(r);
-  }
-
   async setUnread(id: string, unread: boolean): Promise<void> {
     await this.load();
     const r = this.reports.get(id);
@@ -472,9 +464,9 @@ export class DigestService {
 
   // ---------- status (F-27-AC15, F-27-AC16) ----------
 
-  async status(): Promise<DigestStatus> {
+  async status(fresh = false): Promise<DigestStatus> {
     try {
-      await this.d.client.tokens();
+      await this.d.client.tokens(fresh);
     } catch (e) {
       return { signedIn: codeOf(e) !== 'auth', error: codeOf(e) };
     }

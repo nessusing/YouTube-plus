@@ -22,7 +22,7 @@ export async function videoIdOf(lockup: Locator): Promise<string> {
 }
 
 /** New-style (yt-list-item-view-model) and old-style (ytd-menu-service-item-renderer) menu items. */
-const MENU_ITEMS = 'ytd-popup-container yt-list-item-view-model, ytd-popup-container ytd-menu-service-item-renderer';
+const MENU_ITEMS = 'ytd-popup-container yt-list-item-view-model, ytd-popup-container ytd-menu-service-item-renderer, ytd-popup-container [data-ytpp-digest-row]';
 const visibleItems = (page: Page) => page.locator(MENU_ITEMS).filter({ visible: true });
 
 /** Open the ⋯ menu of a thumbnail item; returns the visible menu item texts. */

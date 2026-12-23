@@ -34,6 +34,8 @@ export class TldrService {
   /** Signed in to Gemini? Nothing runs while 'signedOut'. */
   private gemini: GeminiState = 'unknown';
   private probing: Promise<GeminiState> | undefined;
+  /** The last look did not get through. */
+  private unreached = false;
   private probeTimer: ReturnType<typeof setTimeout> | undefined;
   /** Free-form requests waiting; they go before TL;DR jobs (F-12). */
   private asks: { prompt: string; resolve: (r: AskResult) => void }[] = [];
@@ -325,7 +327,7 @@ export class TldrService {
     await this.loaded;
     return {
       counters: freshCounters(this.state.counters, Date.now()), breaker: this.state.breaker, queued: this.jobs.length, running: this.running.size,
-      gemini: this.gemini, account: this.settings().tldr.account,
+      gemini: this.gemini, unreached: this.unreached, account: this.settings().tldr.account,
     };
   }
 
@@ -334,6 +336,7 @@ export class TldrService {
   /** Check sign-in with one GET of the app page. Concurrent calls share it. */
   probe(): Promise<GeminiState> {
     this.probing ??= (async () => {
+      this.unreached = false;
       try {
         await this.client.tokens();
         this.setGemini('ok');
@@ -341,7 +344,11 @@ export class TldrService {
         if (e instanceof GeminiError && e.error.code === 'auth') this.setGemini('signedOut');
         // Signed in, but the page changed: jobs will report the protocol error.
         else if (e instanceof GeminiError && e.error.code === 'protocol') this.setGemini('ok');
-        else this.log.warn(`sign-in check failed: ${String(e)}`);
+        else {
+          // What was known stays: offline is no reason to run what waits for a sign-in.
+          this.unreached = true;
+          this.log.warn(`sign-in check failed: ${String(e)}`);
+        }
       }
       return this.gemini;
     })().finally(() => { this.probing = undefined; });
@@ -402,6 +409,8 @@ export interface TldrStatus {
   queued: number;
   running: number;
   gemini: GeminiState;
+  /** The last look at the sign-in did not get through: `gemini` is from before. */
+  unreached: boolean;
   account: number;
 }
 

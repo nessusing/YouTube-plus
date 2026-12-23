@@ -33,7 +33,7 @@ export interface Digest {
   questions: string[];
 }
 
-export interface Turn { q: string; a: string; kept?: boolean }
+export interface Turn { q: string; a: string }
 
 export interface AudioInfo {
   state: 'making' | 'ready' | 'error';

@@ -26,12 +26,14 @@
           <button class="pill primary" type="button" id="go"></button>
         </div>
       </section>
-      <article id="article"></article>
-      <aside id="ask">
-        <h3><span id="ask-title"></span><button class="icon" type="button" id="ask-close"></button></h3>
-        <div id="turns" aria-live="polite"></div>
-        <form id="ask-form"><input id="ask-input" autocomplete="off" /><button class="icon" id="ask-send"></button></form>
-      </aside>
+      <article id="article">
+        <div id="report"></div>
+        <section id="ask">
+          <h2 id="ask-title"></h2>
+          <div id="turns" aria-live="polite"></div>
+          <form id="ask-form"><input id="ask-input" autocomplete="off" /><button class="icon" id="ask-send"></button></form>
+        </section>
+      </article>
     </main>
     <footer id="player" hidden>
       <input id="seek" type="range" min="0" value="0" step="1" />

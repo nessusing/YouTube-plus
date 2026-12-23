@@ -6,6 +6,7 @@ import { getSettings } from '@/core/settings';
 import { keysWithPrefix } from '@/core/storage-usage';
 import { tooltip } from '@/core/tooltip';
 import { audioStore } from '@/features/digest/audio-store';
+import { digestIcon } from '@/features/digest/icon';
 import { renderMarkdown } from '@/features/digest/markdown';
 import { ASK_PORT, sendDigest, type AskReply, type AskRequest } from '@/features/digest/messages';
 import {
@@ -29,7 +30,6 @@ const ICONS = {
   play: 'M8 5v14l11-7z', pause: 'M7 5h4v14H7zM13 5h4v14h-4z', close: 'M19 6.4 17.600 5 12 10.600 6.400 5 5 6.400l5.600 5.600L5 17.600 6.400 19l5.600-5.600 5.600 5.600 1.400-1.400-5.600-5.600z',
   audio: 'M12 3a9 9 0 0 0-9 9v7a2 2 0 0 0 2 2h4v-8H5v-1a7 7 0 0 1 14 0v1h-4v8h4a2 2 0 0 0 2-2v-7a9 9 0 0 0-9-9z',
   bin: 'M6 19c0 1.100.9 2 2 2h8a2 2 0 0 0 2-2V8H6zM8 10h8v9H8zM15.500 4l-1-1h-5l-1 1H5v2h14V4z',
-  chat: 'M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm0 14H5.200L4 17.200V4h16z',
   copy: 'M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11z',
   out: 'M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7h-2zM14 3v2h3.600l-9.800 9.800 1.400 1.400L19 6.400V10h2V3z',
   back: 'M20 11H7.800l5.600-5.600L12 4l-8 8 8 8 1.400-1.400L7.800 13H20z', send: 'M3 20.500v-6.800L12 12 3 10.300V3.500L22 12z',
@@ -69,7 +69,6 @@ let status: DigestStatus | undefined;
 let noTab = false;
 let tab: 'reports' | 'queue' = 'reports';
 let current: string | undefined;
-let askOpen = innerWidth > 1240;
 const picked = new Set<string>();
 /** Questions on their way: the answer so far, or why it failed. */
 const asking = new Map<string, { q: string; text: string; error?: FailCode }>();
@@ -254,17 +253,17 @@ function audioAction(r: Report): HTMLElement {
 
 function plainText(r: Report): string {
   const d = r.digest!;
-  return [r.title, `https://www.youtube.com/watch?v=${r.videoId}`, d.verdict, d.lead, d.body, ...r.chat.filter((c) => c.kept).map((c) => `## ${c.q}\n\n${c.a}`)].filter(Boolean).join('\n\n');
+  return [r.title, `https://www.youtube.com/watch?v=${r.videoId}`, d.verdict, d.lead, d.body, ...r.chat.map((c) => `## ${c.q}\n\n${c.a}`)].filter(Boolean).join('\n\n');
 }
 
 let drawn = '';
 function renderArticle(): void {
   const r = report();
   // Drawn again only when something in it changed, so a menu or a selection in it survives.
-  const key = JSON.stringify([r && { ...r, unread: false, chat: r.chat.filter((c) => c.kept) }, askOpen, status?.quota?.cost, playing?.id, finished().length > 0]);
+  const key = JSON.stringify([r && { ...r, unread: false, chat: [] }, status?.quota?.cost, playing?.id, finished().length > 0]);
   if (key === drawn) return;
   drawn = key;
-  const box = $('article');
+  const box = $('report');
   if (!r?.digest) {
     box.replaceChildren(el('div', { className: 'center' }, el('span', { textContent: t(finished().length ? 'digest.pickReport' : 'digest.welcome') })));
     return;
@@ -274,27 +273,24 @@ function renderArticle(): void {
   const textBox = el('div', {}, d.verdict || d.lead ? el('div', { className: 'lead' }, d.verdict && el('b', { textContent: `${t(d.enough ? 'digest.enough' : 'digest.watch')}${t('sep')}${d.verdict}` }), ...renderMarkdown(d.lead ?? '')) : undefined,
     el('div', { className: 'text' }, ...renderMarkdown(d.body)));
   if (r.lang) textBox.lang = r.lang;
-  const kept = r.chat.filter((c) => c.kept);
-  if (kept.length) textBox.append(el('div', { className: 'text kept' }, ...kept.flatMap((c) => [el('h2', { textContent: c.q }), ...renderMarkdown(c.a)])));
   const redo = r.redo ? el('button', { className: 'pill', disabled: true }, spinner(), t('digest.redoing'))
     : menu(pill(t('digest.redo'), () => {}, 'redo'), (['chat', 'report'] as TextMode[]).map((m) => [withCost(t(`digest.mode.${m}`), m), () => void sendDigest<'redo'>({ op: 'redo', id: r.id, mode: m })]));
   const more = pill('', () => {}, 'more');
   more.setAttribute('aria-label', t('digest.more'));
-  box.replaceChildren(el('div', { className: 'inner' },
+  box.replaceChildren(
     pill(t('digest.back'), () => $('main').classList.remove('reading'), 'back', 'to-list'),
     el('div', { className: 'hero' }, thumb(r), el('div', {}, el('h1', { textContent: r.title || r.videoId }),
       el('div', { className: 'by', textContent: [r.channel, r.length && t('digest.videoLength', { x: r.length }), t('digest.madeAt', { x: when(r.createdAt) }), t(`digest.mode.${r.mode}`)].filter(Boolean).join(' · ') }))),
     el('div', { className: 'actions' }, audioAction(r),
-      pill(t('digest.ask'), () => { askOpen = !askOpen; render(); }, 'chat', askOpen ? 'on' : ''),
       pill(t('digest.watchVideo'), () => void browser.tabs.create({ url: `https://www.youtube.com/watch?v=${r.videoId}` }), 'out'),
-      pill(t('tip.copy'), () => void navigator.clipboard.writeText(plainText(r)).then(() => toast(t('tip.copied'))), 'copy'),
+      pill(t('tip.copy'), () => void navigator.clipboard.writeText(plainText(report() ?? r)).then(() => toast(t('tip.copied'))), 'copy'),
       redo,
       pill(t('digest.delete'), () => removeReport(r), 'bin'),
       menu(more, [
         [t('digest.markUnread'), () => { keepUnread = r.id; void sendDigest<'unread'>({ op: 'unread', id: r.id, unread: true }); }],
         [t('digest.openNotebook'), () => void browser.tabs.create({ url: `https://notebook.google.com/notebook/${r.notebookId}?authuser=${settings.tldr.account}` })],
       ])),
-    ...notes.map((x) => el('p', { className: 'bad', textContent: x })), textBox));
+    ...notes.map((x) => el('p', { className: 'bad', textContent: x })), textBox);
 }
 
 function removeReport(r: Report): void {
@@ -342,21 +338,23 @@ function ask(q: string): void {
 
 function renderTurns(toEnd = false): void {
   const r = report();
+  $('ask').hidden = !r?.digest;
   if (!r?.digest) return;
   const box = $('turns');
-  const follow = toEnd || box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  const pane = $('article');
+  // An answer that grows is followed only by someone already at the end.
+  const follow = toEnd || (asking.has(r.id) && pane.scrollHeight - pane.scrollTop - pane.clientHeight < 40);
   const now = asking.get(r.id);
   // Saved a moment before "done" arrives: not twice.
   const saved = now && !now.error && r.chat.at(-1)?.q === now.q && r.chat.at(-1)!.a.startsWith(now.text.slice(0, 20)) && now.text;
   const asked = new Set([...r.chat.map((c) => c.q), now?.q]);
   box.replaceChildren(
-    ...r.chat.flatMap((c, i) => [el('div', { className: 'question', textContent: c.q }), el('div', { className: 'answer' }, ...renderMarkdown(c.a),
-      el('button', { type: 'button', textContent: t(c.kept ? 'digest.unkeep' : 'digest.keep'), onclick: () => void sendDigest<'keep'>({ op: 'keep', id: r.id, turn: i, kept: !c.kept }) }))]),
+    ...r.chat.flatMap((c) => [el('div', { className: 'question', textContent: c.q }), el('div', { className: 'answer' }, ...renderMarkdown(c.a))]),
     ...(now && !saved ? [el('div', { className: 'question', textContent: now.q }), el('div', { className: 'answer' }, ...renderMarkdown(now.text),
       now.error ? el('span', { className: 'bad', textContent: failText(now.error) }) : !now.text && spinner())] : []),
     el('div', { className: 'suggest' }, ...r.digest.questions.filter((q) => !asked.has(q)).map((q) => el('button', { type: 'button', textContent: q, onclick: () => ask(q) }))),
   );
-  if (follow) box.scrollTop = box.scrollHeight;
+  if (follow) pane.scrollTop = pane.scrollHeight;
   $<HTMLButtonElement>('ask-send').disabled = !!now && !now.error;
 }
 $('ask-form').addEventListener('submit', (e) => {
@@ -460,7 +458,6 @@ function render(): void {
     current = finished()[0]?.id;
     if (!current) $('main').classList.remove('reading');
   }
-  $('main').classList.toggle('no-ask', !askOpen || !report());
   renderList();
   renderMake();
   renderStatus();
@@ -468,7 +465,7 @@ function render(): void {
   renderTurns();
 }
 
-$('name').textContent = t('feature.digest');
+$('name').append(digestIcon(20), t('feature.digest'));
 tooltip($('quota'), () => t('digest.quotaHint'));
 $<HTMLInputElement>('find').placeholder = t('digest.find');
 $('find').setAttribute('aria-label', t('digest.find'));
@@ -481,7 +478,7 @@ optText.value = settings.digest.text;
 optAudio.value = settings.digest.audio ? settings.digest.voice : '';
 optText.addEventListener('change', renderMake);
 optAudio.addEventListener('change', renderMake);
-for (const [id, name, label] of [['settings', 'gear', 'opt.settings'], ['ask-close', 'close', 'digest.close'], ['ask-send', 'send', 'digest.send'], ['player-close', 'close', 'digest.close']] as const) {
+for (const [id, name, label] of [['settings', 'gear', 'opt.settings'], ['ask-send', 'send', 'digest.send'], ['player-close', 'close', 'digest.close']] as const) {
   $(id).append(icon(name));
   $(id).setAttribute('aria-label', t(label));
 }
@@ -492,7 +489,6 @@ $('ask-title').textContent = t('digest.askTitle');
 askInput.placeholder = t('digest.askPlaceholder');
 askInput.setAttribute('aria-label', t('digest.askPlaceholder'));
 $('settings').addEventListener('click', () => void browser.runtime.sendMessage({ type: 'YouTube+/open-options', hash: 'digest' }));
-$('ask-close').addEventListener('click', () => { askOpen = false; render(); });
 $('tab-reports').addEventListener('click', () => { tab = 'reports'; render(); });
 $('tab-queue').addEventListener('click', () => { tab = 'queue'; render(); void refreshQueue(); });
 $('go').addEventListener('click', () => {

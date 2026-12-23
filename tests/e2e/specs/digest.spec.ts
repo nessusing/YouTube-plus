@@ -11,7 +11,7 @@ const ADD = 'Add to Digest later';
 const REAL = process.env.YTPP_E2E_NOTEBOOK;
 const TALK = 'arj7oStGLkU'; // a 14-minute talk with captions
 
-const item = (page: Page) => page.locator('ytd-popup-container yt-list-item-view-model, ytd-popup-container ytd-menu-service-item-renderer').filter({ visible: true, hasText: ADD });
+const item = (page: Page) => page.locator('ytd-popup-container yt-list-item-view-model, ytd-popup-container ytd-menu-service-item-renderer, ytd-popup-container [data-ytpp-digest-row]').filter({ visible: true, hasText: ADD });
 const button = (page: Page) => page.locator('ytpp-digest-button');
 
 async function useList(ctx: BrowserContext, key: string, id: string): Promise<void> {
@@ -40,6 +40,10 @@ test('F-27-AC2 F-27-AC3 F-27-AC4 a video\'s ⋮ menu adds it to the list, once; 
   const texts = await openMenu(page, it);
   expect(texts.filter((x) => x === ADD)).toHaveLength(1);
   expect(texts.indexOf(ADD)).toBe(1);
+  // Our own icon, drawn where YouTube's others are (D-058).
+  const icons = item(page).locator('svg[data-ytpp-digest-icon]');
+  await expect(icons).toHaveCount(1);
+  expect((await icons.boundingBox())!.width).toBe(24);
   await item(page).click();
   await expect.poll(() => lastToast(page)).toBe('Added to Digest later');
   await expect(button(page)).toHaveAttribute('data-count', '1');
@@ -49,7 +53,7 @@ test('F-27-AC2 F-27-AC3 F-27-AC4 a video\'s ⋮ menu adds it to the list, once; 
   await openMenu(page, it);
   await item(page).click();
   await expect.poll(() => lastToast(page)).toBe('Already in Digest later');
-  expect(await lists.videos(id)).toEqual([videoId]);
+  await expect.poll(() => lists.videos(id)).toEqual([videoId]);
 
   const reports = await openReports(ctx);
   await reports.locator('#tab-queue').click();
@@ -60,6 +64,19 @@ test('F-27-AC2 F-27-AC3 F-27-AC4 a video\'s ⋮ menu adds it to the list, once; 
   await expect(reports.locator('#list .row')).toHaveCount(0);
   await expect.poll(() => lists.videos(id), { timeout: 30_000 }).toEqual([]);
   await reports.close();
+});
+
+test('F-27-AC2 a ⋮ menu opened the moment the page shows has the entry too', async ({ page }) => {
+  await page.goto(`https://www.youtube.com/watch?v=${VIDEOS.zoo}`, { waitUntil: 'domcontentloaded' });
+  await expect(button(page)).toHaveCount(1);
+  const more = related(page).first().getByRole('button', { name: 'More actions' });
+  await more.waitFor();
+  const at = (await more.boundingBox())!;
+  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  // Too early even for YouTube, the click does nothing: then there is no menu to check.
+  const first = page.locator('ytd-popup-container yt-list-item-view-model').filter({ visible: true }).first();
+  test.skip(!(await first.waitFor({ timeout: 5000 }).then(() => true, () => false)), 'YouTube did not open the menu this early');
+  await expect(item(page)).toHaveCount(1);
 });
 
 test('F-27-AC1 F-27-AC2 on the home page too; switched off, entry and button are gone', async ({ page, open, ctx }) => {
@@ -100,7 +117,8 @@ test('F-27-AC6 F-27-AC7 F-27-AC13 F-27-AC14 a real report: made, off the list, a
 
   await page.locator('#ask-input').fill('In one sentence: who is the Panic Monster?');
   await page.locator('#ask-send').click();
-  await expect(page.locator('.answer button')).toHaveText('Add to report', { timeout: 60_000 });
+  await expect(page.locator('#ask-send')).toBeEnabled({ timeout: 60_000 });
+  await expect(page.locator('.answer')).toHaveText(/\w{4,}/);
   await page.screenshot({ path: test.info().outputPath('report.png') });
   await test.info().attach('report', { body: await page.locator('#article').innerText(), contentType: 'text/plain' });
   await test.info().attach('answer', { body: await page.locator('#turns').innerText(), contentType: 'text/plain' });

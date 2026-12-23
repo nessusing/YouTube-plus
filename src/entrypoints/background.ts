@@ -198,7 +198,7 @@ async function answer(digest: DigestService, port: Browser.runtime.Port, { id, q
 async function handleDigest(digest: DigestService, m: DigestMessage): Promise<unknown> {
   switch (m.op) {
     case 'open': return openDigestPage();
-    case 'status': return digest.status();
+    case 'status': return digest.status(m.fresh);
     case 'start': return digest.start(m.videos, m.from, m.options);
     case 'refresh': {
       const tab = await recentYouTubeTab();
@@ -213,7 +213,6 @@ async function handleDigest(digest: DigestService, m: DigestMessage): Promise<un
     case 'removed': return digest.removed(m.from, m.videoIds);
     case 'redo': return digest.redo(m.id, m.mode);
     case 'audio': return digest.makeAudio(m.id, m.voice);
-    case 'keep': return digest.keep(m.id, m.turn, m.kept);
     case 'unread': return digest.setUnread(m.id, m.unread);
     case 'delete': return digest.remove(m.id);
     case 'undo': return digest.restore(m.id);

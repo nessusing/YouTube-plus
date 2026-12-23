@@ -250,7 +250,7 @@ describe('living with a report', () => {
     return { ...s, id: (await reports())[0]!.id };
   }
 
-  it('F-27-AC13 a question goes to its notebook; the answer grows, is kept, and can join the report', async () => {
+  it('F-27-AC13 a question goes to its notebook; the answer grows and is kept', async () => {
     const { svc, client, id } = await one();
     client.chat.mockImplementation(async (_n, _s, _q, onText) => {
       onText?.('On quiet');
@@ -260,8 +260,7 @@ describe('living with a report', () => {
     await svc.ask(id, 'When is a bus better?', (t) => seen.push(t));
     expect(client.chat).toHaveBeenLastCalledWith('nb1', 'src-nb1', 'When is a bus better?', expect.any(Function));
     expect(seen).toEqual(['On quiet']);
-    await svc.keep(id, 0, true);
-    expect((await reports())[0]!.chat).toEqual([{ q: 'When is a bus better?', a: 'On quiet routes.', kept: true }]);
+    expect((await reports())[0]!.chat).toEqual([{ q: 'When is a bus better?', a: 'On quiet routes.' }]);
   });
 
   it('F-27-AC14 rewriting keeps the old text until the new one is there, and when it fails', async () => {

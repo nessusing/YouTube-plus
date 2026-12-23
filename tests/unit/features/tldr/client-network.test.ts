@@ -56,6 +56,12 @@ describe('sign-in tokens', () => {
     await expect(new GeminiWebClient(() => 0).tokens()).rejects.toMatchObject({ error: { code: 'transient' } });
     network(() => new Response('"SNlM0e":"AT1"'));
     await expect(new GeminiWebClient(() => 0).tokens()).rejects.toMatchObject({ error: { code: 'protocol' } });
+    // Sent on to a sign-in page: fetch fails as if offline, but it is a missing sign-in (F-03-AC14).
+    vi.stubGlobal('fetch', vi.fn(async (_u: string, i?: RequestInit) => {
+      if (i?.redirect === 'manual') return { type: 'opaqueredirect' };
+      throw new TypeError('Failed to fetch');
+    }));
+    await expect(new GeminiWebClient(() => 0).tokens()).rejects.toMatchObject({ error: { code: 'auth' } });
   });
 });
 

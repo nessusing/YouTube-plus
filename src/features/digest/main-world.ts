@@ -5,7 +5,8 @@ import { playlistRows, type ListAction } from '@/features/queue/core';
 import * as it from '@/features/queue/innertube';
 import { closeMenus, sheetItems, sheetOf } from '@/features/queue/page-menus';
 import { isToMain, TAG, type PageRpc, type ToIso } from './bridge';
-import { addOf, withAdd } from './menu';
+import { digestIcon } from './icon';
+import { addOf, menuVideo, withAdd } from './menu';
 import type { VideoInfo } from './types';
 
 type AnyEl = HTMLElement & Record<string, unknown>;
@@ -81,6 +82,81 @@ function onAction(e: Event): void {
   }
 }
 
+const MARK = 'data-ytpp-digest-icon';
+const markedIcon = () => {
+  const icon = digestIcon();
+  icon.setAttribute(MARK, '');
+  return icon;
+};
+/** Our icon in our entry; YouTube reuses the rows for other menus, so also out of any other. */
+function drawIcons(): void {
+  for (const row of document.querySelectorAll('ytd-popup-container yt-list-item-view-model, ytd-popup-container ytd-menu-service-item-renderer')) {
+    const mine = !!label && (row.querySelector('.ytListItemViewModelTitle, yt-formatted-string') ?? row).textContent?.trim() === label;
+    const drawn = row.querySelector(`[${MARK}]`);
+    if (!mine) drawn?.remove();
+    else if (!drawn) {
+      row.querySelector('.ytListItemViewModelImageContainer, yt-icon')?.append(markedIcon());
+    }
+  }
+}
+
+const ROW = 'data-ytpp-digest-row';
+/**
+ * Pressed right after the page loads, ⋮ has no data yet for prime() to add to
+ * (measured 2026-12-22): once such a menu is up, put a row of our own in it.
+ */
+function addMissingRow(): void {
+  for (const list of document.querySelectorAll('ytd-popup-container yt-list-view-model')) {
+    const rows = [...list.querySelectorAll('yt-list-item-view-model')];
+    const titles = rows.map((r) => r.querySelector('.ytListItemViewModelTitle')?.textContent?.trim());
+    const added = list.querySelector(`[${ROW}]`);
+    const videoId = label && rows[0] && !titles.includes(label) ? menuVideo(sheetItems(rows[0]) ?? []) : undefined;
+    if (added?.getAttribute(ROW) === videoId) continue;
+    added?.remove();
+    if (!videoId) continue;
+    const queue = rows[Math.max(0, (sheetItems(rows[0]!) ?? []).findIndex((x) => menuVideo([x])))]!;
+    // Not a copy of the element itself, which would come up empty; what is in it is plain.
+    const row = document.createElement('div');
+    row.className = queue.className;
+    row.setAttribute(ROW, videoId);
+    row.append(...[...queue.childNodes].map((n) => n.cloneNode(true)));
+    row.querySelector('.ytListItemViewModelTitle')!.textContent = label;
+    row.querySelector('.ytListItemViewModelImageContainer')?.replaceChildren(markedIcon());
+    row.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeMenus();
+      chose(videoId);
+    });
+    queue.after(row);
+  }
+}
+
+function watchMenus(): void {
+  let queued = false;
+  const later = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      try {
+        drawIcons();
+        addMissingRow();
+      } catch {
+        // cosmetic
+      }
+    });
+  };
+  const menus = new MutationObserver(later);
+  const attach = () => {
+    const box = document.querySelector('ytd-popup-container');
+    if (box) menus.observe(box, { childList: true, subtree: true, characterData: true });
+    return !!box;
+  };
+  if (attach()) return;
+  const finder = new MutationObserver(() => attach() && finder.disconnect());
+  finder.observe(document.documentElement, { childList: true, subtree: true });
+}
+
 const text = (t: unknown): string | undefined => {
   const x = t as { simpleText?: string; runs?: { text?: string }[] } | undefined;
   return x?.simpleText ?? (x?.runs?.map((r) => r.text ?? '').join('') || undefined);
@@ -139,6 +215,7 @@ export function startDigestMain(): void {
   document.addEventListener('click', onClick, true);
   document.addEventListener('opened-changed', onOpened, true);
   document.addEventListener('yt-action', onAction, true);
+  watchMenus();
   window.addEventListener('message', async (e) => {
     if (e.source !== window || !isToMain(e.data)) return;
     const { id, method, args } = e.data;

@@ -7,6 +7,9 @@ import { isQueueCommand, parseQueueAction, QUEUE_LIST_TYPE } from '@/features/qu
 /** Marks our entry's command: `{ [ADD_KEY]: { videoId } }`. */
 export const ADD_KEY = 'ytppDigestAdd';
 
+/** Not one of YouTube's: it leaves the space empty and main-world.ts draws ours there. */
+const ICON_NAME = 'YTPP_DIGEST';
+
 type Obj = Record<string, unknown>;
 const obj = (x: unknown): Obj | undefined => (x && typeof x === 'object' ? (x as Obj) : undefined);
 
@@ -41,13 +44,22 @@ const command = (videoId: string) => ({ [ADD_KEY]: { videoId } });
 const newItem = (label: string, videoId: string) => ({
   listItemViewModel: {
     title: { content: label },
-    leadingImage: { sources: [{ clientResource: { imageName: 'NOTES' } }] },
+    leadingImage: { sources: [{ clientResource: { imageName: ICON_NAME } }] },
     rendererContext: { commandContext: { onTap: { innertubeCommand: command(videoId) } } },
   },
 });
 const oldItem = (label: string, videoId: string) => ({
-  menuServiceItemRenderer: { text: { runs: [{ text: label }] }, icon: { iconType: 'NOTES' }, serviceEndpoint: command(videoId), trackingParams: '' },
+  menuServiceItemRenderer: { text: { runs: [{ text: label }] }, icon: { iconType: ICON_NAME }, serviceEndpoint: command(videoId), trackingParams: '' },
 });
+
+/** The video a menu is about: the one its Add to queue would add. */
+export function menuVideo(items: unknown[]): string | undefined {
+  for (const x of items) {
+    const v = queuedVideo(obj(obj(x)?.listItemViewModel)?.rendererContext ?? oldCommand(x));
+    if (v) return v;
+  }
+  return undefined;
+}
 
 /** A menu's items with ours right after Add to queue; no label, or no such entry: without ours. */
 export function withAdd(items: unknown[], label: string): unknown[] {

@@ -55,7 +55,13 @@ export class GeminiWebClient {
 
   /** Fresh tokens from the app page every time (bl expires; F-03). */
   async tokens(): Promise<Tokens> {
-    const res = await fetch(`${BASE}${this.prefix()}/app`, { credentials: 'include' });
+    const url = `${BASE}${this.prefix()}/app`;
+    const res = await fetch(url, { credentials: 'include' }).catch(async (e: unknown) => {
+      // Sent on to a sign-in page we may not read: fails like being offline (F-03-AC14).
+      const again = await fetch(url, { credentials: 'include', redirect: 'manual' }).catch(() => undefined);
+      if (again?.type === 'opaqueredirect') throw new GeminiError({ code: 'auth' }, 'app page: redirected, not signed in to Gemini');
+      throw e;
+    });
     if (!res.ok) throw new GeminiError(mapHttpStatus(res.status), `app page: HTTP ${res.status}`);
     const t = extractTokens(await res.text());
     if (!t.at) throw new GeminiError({ code: 'auth' }, 'no SNlM0e: not signed in to Gemini, or third-party cookies are blocked');

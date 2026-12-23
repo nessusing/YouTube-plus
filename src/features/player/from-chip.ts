@@ -7,7 +7,7 @@
 
 import { bodyOf, call, isOwn } from '@/features/queue/innertube';
 import { FROM_ALL_ATTR, FROM_FAILED_EVENT, FROM_LABEL_ATTR } from './consts';
-import { asContinuation, channelPage, isOurChip, VIDEOS_TAB, withChipBar, withFromChip, type ChipCloud, type LockupItem, type ContinuationItem } from './from-chip-core';
+import { asContinuation, channelPage, isOurBar, isOurChip, VIDEOS_TAB, withChipBar, withFromChip, type ChipCloud, type LockupItem, type ContinuationItem } from './from-chip-core';
 
 interface Data<T> extends HTMLElement { data?: T }
 interface VideoDetails { videoId?: string; channelId?: string; author?: string }
@@ -60,7 +60,8 @@ async function apply(): Promise<void> {
   const section = document.querySelector<Data<Section>>(SEL.section);
   const cloud = section?.querySelector<Data<ChipCloud>>(SEL.cloud);
   if (!template) {
-    if (cloud?.data?.chips?.some(isOurChip)) cloud.data = { ...cloud.data, chips: cloud.data.chips.filter((c) => !isOurChip(c)) };
+    if (section?.data && isOurBar(section.data.header)) section.data = { ...section.data, header: undefined };
+    else if (cloud?.data?.chips?.some(isOurChip)) cloud.data = { ...cloud.data, chips: cloud.data.chips.filter((c) => !isOurChip(c)) };
     return;
   }
   if (location.pathname !== '/watch' || !section?.data) return;

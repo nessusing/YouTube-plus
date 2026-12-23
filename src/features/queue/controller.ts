@@ -122,7 +122,7 @@ export class QueueController {
   }
 
   /** Is the chosen list there, and can this identity edit it (F-05-AC4, F-05)? */
-  private async checkList(): Promise<void> {
+  private async checkList(retries = 2): Promise<void> {
     const id = this.profile.listId!;
     try {
       const lists = await this.rpc.editablePlaylists();
@@ -147,7 +147,7 @@ export class QueueController {
       }
       const now = await this.goneForSure(id);
       if (now === 'gone') await this.listGone(id);
-      else if (now === 'there') return await this.checkList();
+      else if (now === 'there' && retries) return await this.checkList(retries - 1);
       else this.editable = undefined;
     } catch (e) {
       this.log.warn('could not check the queue playlist', e);

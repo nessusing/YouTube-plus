@@ -1209,6 +1209,7 @@ async function renderStorage() {
 
 let storageTimer: ReturnType<typeof setTimeout> | undefined;
 function scheduleStorageRender() {
+  if (tabNow !== 'storage') return;
   storageTimer ??= setTimeout(() => { storageTimer = undefined; void renderStorage(); }, 500);
 }
 

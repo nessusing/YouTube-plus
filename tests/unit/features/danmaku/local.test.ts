@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { durOf } from '@/features/danmaku/cards';
 import { apportion, isSpoiler, localCandidates, localTarget, placeLocal, seeded } from '@/features/danmaku/local';
 import { cardLayout, type Slot, Tracks } from '@/features/danmaku/schedule';
-import { DEFAULT_PARAMS } from '@/features/danmaku/params';
+import { paramsWithDefaults, DEFAULT_PARAMS } from '@/features/danmaku/params';
 import { comment } from './helpers';
 
 describe('seeded', () => {
@@ -115,5 +115,11 @@ describe('placeLocal', () => {
   it('F-12-AC8 a moved spoiler stays in the last 20%', () => {
     expect(view(placeLocal(taken(160, 10), [cand('s', 161, 2, true)], o).slots)).toEqual([['s', 170.5]]);
     expect(placeLocal(taken(155, 45), [cand('s', 161, 2, true)], o)).toMatchObject({ slots: [], noRoom: 1 });
+  });
+});
+
+describe('stored values that make no sense', () => {
+  it('F-12-AC9 a window of zero or less falls back to the default', () => {
+    for (const windowSec of [0, -5]) expect(paramsWithDefaults({ local: { windowSec } }).local.windowSec).toBe(DEFAULT_PARAMS.local.windowSec);
   });
 });

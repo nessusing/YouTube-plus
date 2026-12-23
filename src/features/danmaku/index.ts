@@ -68,6 +68,8 @@ export async function startDanmaku(): Promise<void> {
   let feed: CommentFeed | undefined;
   /** Why the current video gets nothing (live). */
   let unsupported: MsgKey | undefined;
+  /** The video being followed, with or without a session (a live one has none). */
+  let following: string | undefined;
   let enabled = false;
   /** Bumped on every navigation, so a slow lookup for the last video gives up. */
   let gen = 0;
@@ -159,6 +161,7 @@ export async function startDanmaku(): Promise<void> {
     feed?.stop();
     feed = undefined;
     unsupported = undefined;
+    following = undefined;
     layer.setSlots('', []);
     layer.setFeed(undefined);
     composer = undefined;
@@ -180,13 +183,15 @@ export async function startDanmaku(): Promise<void> {
   const sync = async () => {
     if (!enabled || !settings.danmaku.active || location.pathname !== '/watch') return;
     const v = new URLSearchParams(location.search).get('v');
-    if (!v || (session ?? feed)?.videoId === v) return;
+    if (!v || following === v) return;
     stopSession();
+    following = v;
     const my = ++gen;
     render();
     const info = await videoInfo(v, my);
     if (my !== gen || !enabled || !settings.danmaku.active) return;
     if (!info) {
+      following = undefined;
       log.warn(`${v}: the player did not report this video`);
       return;
     }

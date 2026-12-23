@@ -192,3 +192,18 @@ describe('settings page', () => {
     expect(await fakeBrowser.storage.local.get('tldr/cache/orig:a')).toEqual({});
   });
 });
+
+describe('storage usage', () => {
+  it('F-01-AC12 is not counted again while its tab is not shown', async () => {
+    tab('opt.tab.general');
+    await new Promise((r) => setTimeout(r, 2000));
+    const count = vi.fn(async () => 0);
+    Object.assign(fakeBrowser.storage.local, { getBytesInUse: count });
+    await fakeBrowser.storage.local.set({ something: 1 });
+    await new Promise((r) => setTimeout(r, 700));
+    expect(count).not.toHaveBeenCalled();
+    tab('opt.tab.storage');
+    await tick();
+    expect(count).toHaveBeenCalled();
+  });
+});

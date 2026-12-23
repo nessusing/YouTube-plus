@@ -192,6 +192,7 @@ export function paramsWithDefaults(stored: unknown): DanmakuParams {
       if (Array.isArray(d) ? Array.isArray(v) && v.every((x) => typeof x === 'string') : typeof v === typeof d && (typeof v !== 'number' || Number.isFinite(v))) to[k] = v;
     }
   }
+  if (out.local.windowSec < 1) out.local.windowSec = DEFAULT_PARAMS.local.windowSec;
   if (!(['local', 'stamps'] as const).includes(out.ai.fallback)) out.ai.fallback = DEFAULT_PARAMS.ai.fallback;
   if (!LONG_MODES.includes(out.display.longMode)) out.display.longMode = DEFAULT_PARAMS.display.longMode;
   return out;

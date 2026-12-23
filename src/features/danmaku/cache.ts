@@ -69,7 +69,10 @@ export class DanmakuCache {
   }
 
   async set(videoId: string, e: CacheEntry): Promise<void> {
-    await browser.storage.local.set({ [key(videoId)]: { ...e, used: Date.now() } });
+    const k = key(videoId);
+    const kept = ((await browser.storage.local.get(k))[k] as CacheEntry | undefined)?.mine ?? [];
+    const own = new Map([...kept, ...(e.mine ?? [])].map((c) => [c.id, c]));
+    await browser.storage.local.set({ [k]: { ...e, ...(own.size ? { mine: [...own.values()] } : {}), used: Date.now() } });
     await this.trim();
   }
 
@@ -79,7 +82,7 @@ export class DanmakuCache {
     const e = (await browser.storage.local.get(k))[k] as CacheEntry | undefined;
     const now = Date.now();
     const base: CacheEntry = e ?? { t: 0, used: now, total: 0, heatmap: [], comments: [], complete: false };
-    await this.set(videoId, { ...base, mine: [...(base.mine ?? []), c] });
+    await this.set(videoId, { ...base, mine: [c] });
   }
 
   /** Least recently used out until it fits; entries are read only when it does not (F-01-AC12). */

@@ -137,3 +137,15 @@ describe('posting', () => {
     expect(input()).toBeNull();
   });
 });
+
+describe('settings changed on a live video', () => {
+  it('F-21-AC1 what is being typed stays', async () => {
+    videoNow('live0000002', { live: true });
+    await change((s) => { s.features.danmaku = true; s.danmaku.active = true; });
+    await goto('live0000002');
+    await vi.waitFor(() => expect(input()).not.toBeNull());
+    input()!.value = 'half a sentence';
+    await change((s) => { s.danmaku.debug = !s.danmaku.debug; });
+    expect(input()!.value).toBe('half a sentence');
+  });
+});

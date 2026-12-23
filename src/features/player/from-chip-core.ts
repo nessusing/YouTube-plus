@@ -29,6 +29,8 @@ const SECTION = 'sid-wn-chips';
 const FEED = 'watch-next-feed';
 /** Marks our chip in YouTube's data. */
 const OURS = 'ytppFromChip';
+/** Marks a whole chip bar we added. */
+const OUR_BAR = 'ytppChipBar';
 
 const rec = (o: unknown): Record<string, unknown> | undefined => (o && typeof o === 'object' ? (o as Record<string, unknown>) : undefined);
 
@@ -106,6 +108,8 @@ function chipFor(text: string, contents: unknown[], selected: boolean, ours: boo
   };
 }
 
+export const isOurBar = (header: unknown): boolean => rec(rec(rec(rec(header)?.relatedChipCloudRenderer)?.content)?.chipCloudRenderer)?.[OUR_BAR] === true;
+
 /** YouTube's own "From <channel>" chip, whatever the language: its text holds the channel name. */
 export function hasFromChip(cloud: ChipCloud, channel: string): boolean {
   return cloud.chips.some((c) => !isOurChip(c) && (c.chipCloudChipRenderer?.text?.simpleText ?? '').includes(channel));
@@ -130,6 +134,7 @@ export function withChipBar(shown: unknown[], allLabel: string, template: string
         chipCloudRenderer: {
           chips: [chipFor(allLabel, shown, true, false), chipFor(label(template, channel), contents, false, true)],
           horizontalScrollable: true,
+          [OUR_BAR]: true,
         },
       },
     },

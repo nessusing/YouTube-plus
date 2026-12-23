@@ -136,3 +136,74 @@ describe('deleting the chat', () => {
     await expect(new GeminiWebClient(() => 0).deleteConversation('c_9')).rejects.toThrow('delete c_9');
   });
 });
+
+describe('cached tokens', () => {
+  const ok = () => new Response(stream('hi'));
+  const pages = () => calls.filter((c) => c.url.endsWith('/app')).length;
+
+  it('F-03-AC16 generating and deleting reuse them for five minutes, per account', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    let account = 0;
+    network(withApp((url) => (url.includes('GzXR5e') ? new Response('"GzXR5e"') : ok())));
+    const c = new GeminiWebClient(() => account);
+    await c.generate('p');
+    await c.deleteConversation('c_1');
+    await c.generate('p');
+    expect(pages()).toBe(1);
+    account = 1;
+    await c.generate('p');
+    expect(pages()).toBe(2);
+    vi.setSystemTime(Date.now() + 5 * 60 * 1000 + 1);
+    await c.generate('p');
+    expect(pages()).toBe(3);
+    await c.tokens();
+    expect(pages()).toBe(4);
+    vi.useRealTimers();
+  });
+
+  it('F-03-AC16 old tokens that are refused are fetched again, once', async () => {
+    let refuse = 0;
+    network(withApp(() => (refuse-- > 0 ? new Response('', { status: 400 }) : ok())));
+    const c = new GeminiWebClient(() => 0);
+    await c.generate('p');
+    refuse = 1;
+    await expect(c.generate('p')).resolves.toMatchObject({ text: 'hi' });
+    expect(pages()).toBe(2);
+    refuse = 5;
+    await expect(c.generate('p')).rejects.toMatchObject({ error: { code: 'auth' } });
+    expect(pages()).toBe(3);
+  });
+
+  it('F-03-AC16 a delete refused with old tokens is tried again with new ones', async () => {
+    let n = 0;
+    network(withApp((url) => (url.includes('GzXR5e') ? new Response(n++ === 1 ? 'nope' : '"GzXR5e"') : ok())));
+    const c = new GeminiWebClient(() => 0);
+    await c.deleteConversation('c_1');
+    await c.deleteConversation('c_2');
+    expect(pages()).toBe(2);
+  });
+});
+
+describe('not waiting for ever', () => {
+  it('F-03-AC7 StreamGenerate is given three minutes', async () => {
+    const limit = vi.spyOn(AbortSignal, 'timeout');
+    network(withApp((_u, init) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      return new Response(stream('hi'));
+    }));
+    await new GeminiWebClient(() => 0).generate('p');
+    expect(limit).toHaveBeenCalledWith(180_000);
+  });
+
+  it('F-03-AC7 a downstream that closes at once is not reopened at once', async () => {
+    sapisid('s');
+    const gets: number[] = [];
+    network(withApp((_u, init) => {
+      if (String(init?.body) === 'count=0') return new Response(chFrame([[0, ['c', 'SID-1']]]), { headers: { 'X-HTTP-Session-Id': 'G1' } });
+      if (init?.method === 'GET') return new Response('', { status: gets.push(Date.now()) < 3 ? 200 : 500 });
+      return new Response('ok');
+    }));
+    await expect(new GeminiWebClient(() => 0).generate('p')).rejects.toMatchObject({ error: { code: 'transient' } });
+    expect(gets[2]! - gets[0]!).toBeGreaterThanOrEqual(1900);
+  });
+});

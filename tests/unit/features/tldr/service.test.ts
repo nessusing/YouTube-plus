@@ -104,4 +104,17 @@ describe('TL;DR service', () => {
     await expect(svc.ask('p')).resolves.toMatchObject({ ok: false, code: 'quota' });
     await vi.waitFor(() => expect(tab.last('aaaaaaaaaaa')).toBe('paused'));
   });
+
+  it('F-03-AC10 a clicked video stopped by a block runs by itself afterwards', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const { tab, summarize } = service();
+    const fail = new Map([['aaaaaaaaaaa', { kind: 'error' as const, error: { code: 'blocked' as const } }]]);
+    summarize.mockResolvedValueOnce(fail).mockResolvedValue(new Map([['aaaaaaaaaaa', { kind: 'unreadable' as const, reason: 'r' }]]));
+    tab.send({ type: 'click', item: { videoId: 'aaaaaaaaaaa', title: 'x' } });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(tab.last('aaaaaaaaaaa')).toBe('paused');
+    await vi.advanceTimersByTimeAsync(31 * 60 * 1000);
+    expect(summarize).toHaveBeenCalledTimes(2);
+    expect(tab.last('aaaaaaaaaaa')).toBe('unreadable');
+  });
 });

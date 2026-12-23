@@ -1,14 +1,18 @@
 // GeminiWebProvider (F-03): prompt → answer → parse → delete the chat.
 
+import { t } from '@/core/i18n';
 import type { Logger } from '@/core/log';
 import { GeminiError, type GeminiWebClient } from './client';
+import { nextSpacing } from './jobs';
 import { buildBatchPrompt, buildPrompt, parseBatch, parseSummary } from './protocol';
 import type { SummaryInput, SummaryProvider, SummaryResult } from './types';
 
 export const PENDING_DELETES_KEY = 'tldr/pendingDeletes';
 
+const spacing = () => new Promise<void>((r) => setTimeout(r, nextSpacing()));
+
 export class GeminiWebProvider implements SummaryProvider {
-  constructor(private client: GeminiWebClient, private log: Logger) {}
+  constructor(private client: GeminiWebClient, private log: Logger, private pause = spacing) {}
 
   async summarize(input: SummaryInput): Promise<SummaryResult> {
     let parsed;
@@ -19,14 +23,16 @@ export class GeminiWebProvider implements SummaryProvider {
       return { kind: 'error', error: { code: 'transient' }, detail: String(e) };
     }
     if (parsed.cid) await this.deleteOrQueue(parsed.cid);
-    return parseSummary(parsed.text ?? '', 'und');
+    const r = parseSummary(parsed.text ?? '', 'und');
+    if (r.kind === 'ok' && r.data.raw !== undefined) this.log.warn(`answer for ${input.videoId} is not the expected JSON:\n${r.data.raw}`);
+    return r;
   }
 
   /**
    * Several videos in one request. Returns a result for every input; a video
    * the model left out gets a transient error (click to retry).
    */
-  async summarizeMany(inputs: SummaryInput[]): Promise<Map<string, SummaryResult>> {
+  async summarizeMany(inputs: SummaryInput[], onExtraRequest: () => Promise<void> = async () => {}): Promise<Map<string, SummaryResult>> {
     const out = new Map<string, SummaryResult>();
     if (inputs.length === 1) {
       out.set(inputs[0]!.videoId, await this.summarize(inputs[0]!));
@@ -45,9 +51,31 @@ export class GeminiWebProvider implements SummaryProvider {
     if (parsed.cid) await this.deleteOrQueue(parsed.cid);
     const got = parseBatch(parsed.text ?? '', inputs.map((i) => i.videoId), 'und');
     const missing = inputs.filter((i) => !got.has(i.videoId)).map((i) => i.videoId);
-    if (missing.length) this.log.warn(`batch of ${inputs.length}: no answer for ${missing.join(', ')}`, (parsed.text ?? '').slice(0, 500));
+    if (missing.length) this.log.warn(`batch of ${inputs.length}: no answer for ${missing.join(', ')}; the whole answer:\n${parsed.text ?? ''}`);
+    if (!got.size) return this.oneByOne(inputs, onExtraRequest);
     for (const i of inputs) {
       out.set(i.videoId, got.get(i.videoId) ?? { kind: 'error', error: { code: 'transient' }, detail: 'missing from the batch answer' });
+    }
+    return out;
+  }
+
+  /** F-03-AC15: one refused video takes its whole batch down, so ask for each alone. */
+  private async oneByOne(inputs: SummaryInput[], onRequest: () => Promise<void>): Promise<Map<string, SummaryResult>> {
+    const out = new Map<string, SummaryResult>();
+    let stop: SummaryResult | undefined;
+    for (const i of inputs) {
+      if (!stop) {
+        await this.pause();
+        await onRequest();
+        const r = await this.summarize(i);
+        if (r.kind === 'error' && r.error.code !== 'transient') stop = r;
+        else {
+          const refused = r.kind === 'ok' && r.data.raw !== undefined && !r.data.raw.includes('{');
+          out.set(i.videoId, refused ? { kind: 'unreadable', reason: t('tldr.refused') } : r);
+          continue;
+        }
+      }
+      out.set(i.videoId, stop);
     }
     return out;
   }

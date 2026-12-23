@@ -66,3 +66,44 @@ describe('deleting failed', () => {
     expect(await pending()).toEqual(['c_new']);
   });
 });
+
+describe('a batch nothing came out of', () => {
+  const extra = vi.fn(async () => {});
+  const split = new GeminiWebProvider(client as unknown as GeminiWebClient, log, async () => {});
+  const two = [input('aaaaaaaaaaa'), input('bbbbbbbbbbb')];
+  const ok = { text: '{"status":"ok","points":["a"]}' };
+  const no = { text: 'I am having a hard time fulfilling your request.' };
+  beforeEach(() => extra.mockClear());
+
+  it('F-03-AC15 each video is asked on its own; the refused one is marked unreadable', async () => {
+    client.generate.mockResolvedValueOnce(no).mockResolvedValueOnce(ok).mockResolvedValueOnce(no);
+    const out = await split.summarizeMany(two, extra);
+    expect(out.get('aaaaaaaaaaa')).toMatchObject({ kind: 'ok' });
+    expect(out.get('bbbbbbbbbbb')).toMatchObject({ kind: 'unreadable' });
+    expect(extra).toHaveBeenCalledTimes(2);
+  });
+
+  it('F-03-AC15 a quota error on the way stops the retries', async () => {
+    client.generate.mockResolvedValueOnce(no).mockRejectedValue(new GeminiError({ code: 'quota' }, 'used up'));
+    const out = await split.summarizeMany(two, extra);
+    expect([...out.values()].map((r) => r.kind === 'error' && r.error.code)).toEqual(['quota', 'quota']);
+    expect(client.generate).toHaveBeenCalledTimes(2);
+  });
+
+  it('F-03-AC15 a batch with some results is not split', async () => {
+    client.generate.mockResolvedValue({ text: '[{"id":"aaaaaaaaaaa","status":"ok","points":["a"]}]' });
+    await split.summarizeMany(two, extra);
+    expect(client.generate).toHaveBeenCalledTimes(1);
+  });
+
+  it('F-03-AC5 the whole answer is logged when a video has no result', async () => {
+    const long = `[{"id":"aaaaaaaaaaa","status":"ok","points":["a"]}] ${'x'.repeat(2000)} END`;
+    client.generate.mockResolvedValue({ text: long });
+    await split.summarizeMany(two, extra);
+    expect(log.warn.mock.calls.flat().join(' ')).toContain('END');
+    log.warn.mockClear();
+    client.generate.mockResolvedValue({ text: `not json ${'y'.repeat(2000)} END2` });
+    await split.summarize(two[0]!);
+    expect(log.warn.mock.calls.flat().join(' ')).toContain('END2');
+  });
+});

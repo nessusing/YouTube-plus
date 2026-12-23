@@ -8,7 +8,7 @@ import { SummaryCache } from './cache';
 import type { CacheEntry } from './cache-rules';
 import { GeminiError, GeminiWebClient } from './client';
 import { BLOCK_MS, breakerOpen, count, demote, freshCounters, nextSpacing, pickBatch, upsert, type Breaker, type Counters, type Job } from './jobs';
-import { PORT_NAME, STATE_KEY, type ToService, type ToTab, type VideoRef } from './messages';
+import { PORT_NAME, STATE_KEY, type ToService, type ToTab } from './messages';
 import { GeminiWebProvider } from './provider';
 import type { BadgeState, GeminiState, ProviderError, SummaryResult } from './types';
 
@@ -204,7 +204,10 @@ export class TldrService {
     try {
       this.state.counters = count(this.state.counters, now);
       await this.persist();
-      results = await this.provider.summarizeMany(batch.map((j) => ({ videoId: j.videoId, title: j.title, titleCheck: s.tldr.titleCheck })));
+      results = await this.provider.summarizeMany(batch.map((j) => ({ videoId: j.videoId, title: j.title, titleCheck: s.tldr.titleCheck })), async () => {
+        this.state.counters = count(this.state.counters, Date.now());
+        await this.persist();
+      });
     } catch (e) {
       results = new Map(batch.map((j) => [j.videoId, { kind: 'error', error: { code: 'transient' }, detail: String(e) } as SummaryResult]));
     } finally {
@@ -267,7 +270,7 @@ export class TldrService {
     }, Math.max(1000, Math.min(t - Date.now(), 2_147_000_000)));
   }
 
-  private async handle(job: VideoRef, r: SummaryResult): Promise<void> {
+  private async handle(job: Job, r: SummaryResult): Promise<void> {
     const now = Date.now();
     if (r.kind === 'ok') {
       this.setGemini('ok');
@@ -286,7 +289,7 @@ export class TldrService {
     if (r.error.code === 'auth') {
       // Not signed in: park every job until the user signs in (F-03-AC12).
       this.log.debug(`auth error for ${job.videoId}: ${detail}`);
-      this.jobs = upsert(this.jobs, { ...job, priority: 0, manual: false }, now);
+      this.jobs = upsert(this.jobs, job, now);
       this.setGemini('signedOut');
       this.send(job.videoId, SIGNIN);
       return;
@@ -308,7 +311,7 @@ export class TldrService {
     if (paused) {
       for (const j of this.jobs) this.send(j.videoId, paused);
       this.send(job.videoId, paused);
-      this.jobs = upsert(this.jobs, { ...job, priority: 0, manual: false }, now);
+      this.jobs = upsert(this.jobs, job, now);
     } else {
       this.send(job.videoId, { state: 'error', reason: errorText(r.error.code) });
     }

@@ -37,6 +37,8 @@ const ACK_WAIT_MS = 3000;
 /** No answer frame by then: treat the channel as broken so the other one gets a turn. */
 const FIRST_ANSWER_MS = 20_000;
 const SESSION_MS = 180_000;
+const RECONNECT_MS = 1000;
+const TOKEN_TTL_MS = 5 * 60 * 1000;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const zx = () => Math.random().toString(36).slice(2, 14);
@@ -46,6 +48,7 @@ export class GeminiWebClient {
   private order: Channel[] = ['processSession', 'StreamGenerate'];
   /** The channel that produced the last answer (for the self-check). */
   lastChannel: Channel | undefined;
+  private held: { account: number; t: number; tokens: Tokens } | undefined;
 
   constructor(private account: () => number, private log?: Logger) {}
 
@@ -53,8 +56,29 @@ export class GeminiWebClient {
     return `/u/${this.account()}`;
   }
 
-  /** Fresh tokens from the app page every time (bl expires; F-03). */
+  /** Always from the app page: the sign-in check and the self-check need the truth of now. */
   async tokens(): Promise<Tokens> {
+    const account = this.account();
+    const tokens = await this.fetchTokens();
+    this.held = { account, t: Date.now(), tokens };
+    return tokens;
+  }
+
+  /** F-03-AC16: recent tokens are used again; refused ones are fetched anew, once. */
+  private async withTokens<T>(use: (tk: Tokens) => Promise<T>, stale: (e: unknown) => boolean): Promise<T> {
+    const h = this.held;
+    if (h && h.account === this.account() && Date.now() - h.t < TOKEN_TTL_MS) {
+      try {
+        return await use(h.tokens);
+      } catch (e) {
+        if (!stale(e)) throw e;
+        this.held = undefined;
+      }
+    }
+    return use(await this.tokens());
+  }
+
+  private async fetchTokens(): Promise<Tokens> {
     const url = `${BASE}${this.prefix()}/app`;
     const res = await fetch(url, { credentials: 'include' }).catch(async (e: unknown) => {
       // Sent on to a sign-in page we may not read: fails like being offline (F-03-AC14).
@@ -75,7 +99,10 @@ export class GeminiWebClient {
   }
 
   async generate(prompt: string): Promise<Parsed> {
-    const tk = await this.tokens();
+    return this.withTokens((tk) => this.generateWith(prompt, tk), (e) => e instanceof GeminiError && SWITCH_ON.has(e.error.code));
+  }
+
+  private async generateWith(prompt: string, tk: Tokens): Promise<Parsed> {
     const errors: GeminiError[] = [];
     for (const ch of [...this.order]) {
       try {
@@ -109,8 +136,10 @@ export class GeminiWebClient {
     const url = `${BASE}${this.prefix()}/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate`
       + `?bl=${encodeURIComponent(tk.bl)}&f.sid=${encodeURIComponent(tk.sid)}&hl=en&_reqid=${this.nextReqid()}&rt=c`;
     let res: Response;
+    let raw: string;
     try {
       res = await fetch(url, {
+        signal: AbortSignal.timeout(SESSION_MS),
         method: 'POST',
         credentials: 'include',
         headers: {
@@ -120,10 +149,10 @@ export class GeminiWebClient {
         },
         body,
       });
+      raw = await res.text();
     } catch (e) {
       throw new GeminiError({ code: 'transient' }, `network: ${String(e)}`);
     }
-    const raw = await res.text();
     if (!res.ok) throw new GeminiError(mapHttpStatus(res.status), `StreamGenerate: HTTP ${res.status}`);
     // Only a page served instead of the stream: an answer may well talk about CAPTCHAs.
     if (!raw.startsWith(")]}'") && /captcha|unusual traffic/i.test(raw.slice(0, 2000))) throw new GeminiError({ code: 'blocked' }, 'captcha / unusual traffic page');
@@ -200,6 +229,7 @@ export class GeminiWebClient {
         }
         const reader = g.body.pipeThrough(new TextDecoderStream()).getReader();
         let buf = '';
+        let heard = false;
         for (;;) {
           let chunk: ReadableStreamReadResult<string>;
           try {
@@ -211,6 +241,7 @@ export class GeminiWebClient {
           buf += chunk.value;
           const { items, rest } = splitChannelFrames(buf);
           buf = rest;
+          heard ||= items.length > 0;
           for (const [id, payload] of items) {
             aid = Math.max(aid, id);
             const ev = classifyChannel(payload);
@@ -232,6 +263,7 @@ export class GeminiWebClient {
             }
           }
         }
+        if (!heard) await sleep(RECONNECT_MS);
         if (ac.signal.aborted) throw aborted(ac)!;
       }
     } finally {
@@ -241,7 +273,10 @@ export class GeminiWebClient {
   }
 
   async deleteConversation(cid: string): Promise<void> {
-    const tk = await this.tokens();
+    await this.withTokens((tk) => this.deleteWith(cid, tk), () => true);
+  }
+
+  private async deleteWith(cid: string, tk: Tokens): Promise<void> {
     const fReq = JSON.stringify([[['GzXR5e', JSON.stringify([cid]), null, 'generic']]]);
     const url = `${BASE}${this.prefix()}/_/BardChatUi/data/batchexecute?rpcids=GzXR5e&source-path=${encodeURIComponent(`${this.prefix()}/app`)}`
       + `&bl=${encodeURIComponent(tk.bl)}&f.sid=${encodeURIComponent(tk.sid)}&hl=en&_reqid=${this.nextReqid()}&rt=c`;

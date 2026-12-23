@@ -44,6 +44,7 @@ const zh = {
 
   // TL;DR service
   'tldr.unreadable': 'Gemini 读不到这个视频的内容（多半是没有字幕）',
+  'tldr.refused': 'Gemini 不肯总结这个视频',
   'tldr.pausedQuota': 'Gemini 额度用完，已暂停；在 YouTube+ 设置里点「恢复」',
   'tldr.pausedBlocked': 'Gemini 风控，暂停 30 分钟',
   'tldr.errProtocol': 'Gemini 接口变了，看 YouTube+ 日志；点击重试',
@@ -669,6 +670,7 @@ const en: Record<MsgKey, string> = {
   'tip.checking': 'Checking…',
 
   'tldr.unreadable': 'Gemini cannot read this video (most likely no captions)',
+  'tldr.refused': 'Gemini declined to summarize this video',
   'tldr.pausedQuota': 'Gemini quota used up, paused; click "Resume" in YouTube+ settings',
   'tldr.pausedBlocked': 'Rate-limited by Gemini, paused for 30 min',
   'tldr.errProtocol': 'The Gemini API changed, see the YouTube+ log; click to retry',

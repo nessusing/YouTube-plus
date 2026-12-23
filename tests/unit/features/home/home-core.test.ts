@@ -104,6 +104,8 @@ describe('F-26 page style', () => {
     const on = homeCss(home({ shorts: true }));
     expect(on).not.toMatch(hide);
     expect(on).toContain('--ytd-rich-grid-slim-items-per-row: calc(var(--ytpp-home-per-row, 4) * 2)');
+    // As wide as the share of the row each drawn card has (fewer than twice: a little wider).
+    expect(on).toContain('width: calc(100% / var(--ytpp-home-shorts, calc(var(--ytpp-home-per-row, 4) * 2)) - 4px)');
   });
 
   it('F-26-AC14 shown Shorts follow the card switches and the corners', () => {

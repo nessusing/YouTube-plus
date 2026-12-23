@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HOME_ATTR, HOME_GUIDE_ATTR, HOME_SOUND_ATTR } from '@/features/home/home-core';
+import { HOME_ATTR, HOME_GUIDE_ATTR, HOME_SOUND_ATTR, PER_ROW_VAR, SHELF_COUNT_VAR } from '@/features/home/home-core';
 import { startHomeMain } from '@/features/home/home-main';
 
 const html = document.documentElement;
@@ -82,5 +82,32 @@ describe('home page script', () => {
     vi.advanceTimersByTime(500);
     expect(muted).toBe(false);
     vi.unstubAllGlobals();
+  });
+
+  it('F-26-AC14 the Shorts shelf draws twice the videos per row, or all it has, and YouTube’s own count comes back when off', () => {
+    document.querySelector('ytd-browse')!.innerHTML = '<ytd-rich-shelf-renderer is-shorts></ytd-rich-shelf-renderer>';
+    const refresh = vi.fn();
+    const shelf = Object.assign(document.querySelector('ytd-rich-shelf-renderer') as HTMLElement, {
+      elementsPerRow: 5, data: { contents: new Array(9).fill({}) }, refreshGridLayoutNew: refresh,
+    });
+    const tick = () => vi.advanceTimersByTime(250);
+    const drawn = () => [shelf.elementsPerRow, shelf.style.getPropertyValue(SHELF_COUNT_VAR)];
+
+    html.style.setProperty(PER_ROW_VAR, '4');
+    tick();
+    expect(drawn()).toEqual([8, '8']);
+    shelf.elementsPerRow = 5; // YouTube, after a window resize
+    tick();
+    expect(drawn()).toEqual([8, '8']);
+    html.style.setProperty(PER_ROW_VAR, '6');
+    tick();
+    expect(drawn()).toEqual([9, '9']);
+    expect(refresh).not.toHaveBeenCalled();
+
+    html.removeAttribute(HOME_ATTR);
+    tick();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(shelf.style.getPropertyValue(SHELF_COUNT_VAR)).toBe('');
+    html.style.removeProperty(PER_ROW_VAR);
   });
 });

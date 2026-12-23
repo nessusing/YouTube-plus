@@ -94,7 +94,8 @@ test.describe('F-25 From <channel> chip', () => {
     await chips(page).nth(2).click();
     await page.mouse.move(200, 500);
     await page.waitForTimeout(1500);
-    expect(await look(page, 1)).toEqual(await look(page, 3));
+    // Compared with All, plain now too: YouTube does not always give a third chip.
+    expect(await look(page, 1)).toEqual(await look(page, 0));
   });
 
   test('F-25-AC2 the label follows YouTube\'s language', async ({ page, open, ctx }) => {

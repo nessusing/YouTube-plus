@@ -469,7 +469,17 @@ test.describe('F-26 compact home page', () => {
     await expect.poll(async () => {
       const v = (await box(items(page).first())).width;
       const sh = (await box(short)).width;
-      return Math.abs(sh - (v - 4) / 2) <= 3; // twice per row (4 px gap)
+      const drawn = await shelf.first().locator('ytd-rich-item-renderer:visible').count();
+      const data = await shelf.first().evaluate((e) => (e as unknown as { data: { contents: unknown[] } }).data.contents.length);
+      const perRow = await firstRow(page);
+      // Twice per row, or everything the shelf has: then each is a little wider.
+      return drawn === Math.min(2 * perRow, data) && Math.abs(sh - ((v + 4) * perRow / drawn - 4)) <= 3; // 4 px gap
+    }).toBe(true);
+    // The row is full: the last card ends where the shelf's row does.
+    await expect.poll(async () => {
+      const row = await box(shelf.first().locator('#contents').first());
+      const last = await box(shelf.first().locator('ytd-rich-item-renderer:visible').last());
+      return Math.abs(row.x + row.width - (last.x + last.width)) <= 12;
     }).toBe(true);
     await expect(title).toBeHidden();
     await expect(views).toBeHidden();

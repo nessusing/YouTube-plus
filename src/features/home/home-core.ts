@@ -20,6 +20,9 @@ export const HOVER_TAG = 'ytpp-home-hover';
 /** Videos per row, set on <html> by layout.ts (F-26-AC6). */
 export const PER_ROW_VAR = '--ytpp-home-per-row';
 
+/** How many cards a Shorts shelf draws, set on the shelf by home-main.ts (F-26-AC14). */
+export const SHELF_COUNT_VAR = '--ytpp-home-shorts';
+
 /** The home page, shown. */
 export const HOME_SHOWN = 'ytd-browse[page-subtype="home"]:not([hidden])';
 /** Rules for things outside the home page itself (top bar, side guide, preview). */
@@ -181,7 +184,7 @@ export function homeCss(s: HomeSettings): string {
   --ytd-rich-grid-items-per-row: calc(var(${PER_ROW_VAR}, 4) * 2) !important;
 }`);
     out.push(`${SHELF} ytd-rich-item-renderer {
-  width: calc(100% / (var(${PER_ROW_VAR}, 4) * 2) - ${g}px) !important;
+  width: calc(100% / var(${SHELF_COUNT_VAR}, calc(var(${PER_ROW_VAR}, 4) * 2)) - ${g}px) !important;
   min-width: 0 !important; max-width: none !important;
   margin: 0 ${g / 2}px ${rg}px !important;
 }`);

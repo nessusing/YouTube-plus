@@ -5,7 +5,7 @@
 // a preview heard but not seen is stopped on any page (D-054).
 
 import { whenElement } from '@/core/dom';
-import { HOME_ATTR, HOME_GUIDE_ATTR, HOME_SHOWN, HOME_SOUND_ATTR } from './home-core';
+import { HOME_ATTR, HOME_GUIDE_ATTR, HOME_SHOWN, HOME_SOUND_ATTR, PER_ROW_VAR, SHELF_COUNT_VAR } from './home-core';
 import { PointerHold, PreviewKeeper, type PreviewPlayer } from './preview-core';
 
 const TICK_MS = 250;
@@ -142,7 +142,43 @@ function startGuide(): void {
   }).observe(html, { attributes: true, attributeFilter: [HOME_ATTR, HOME_GUIDE_ATTR] });
 }
 
+/** ytd-rich-shelf-renderer (Polymer): it draws only `elementsPerRow` of its cards. */
+interface Shelf extends HTMLElement {
+  elementsPerRow?: number;
+  data?: { contents?: unknown[] };
+  refreshGridLayoutNew?: () => void;
+}
+
+/**
+ * F-26-AC14: the Shorts shelf counts its own cards, so CSS alone leaves its row
+ * short. It recounts when the window changes, hence the polling.
+ */
+function startShelves(): void {
+  const changed = new Set<Shelf>();
+  setInterval(() => {
+    if (document.hidden) return;
+    if (!html.hasAttribute(HOME_ATTR)) {
+      for (const shelf of changed) {
+        shelf.style.removeProperty(SHELF_COUNT_VAR);
+        shelf.refreshGridLayoutNew?.();
+      }
+      changed.clear();
+      return;
+    }
+    const perRow = Number(html.style.getPropertyValue(PER_ROW_VAR));
+    if (!perRow || !homeShown()) return;
+    for (const shelf of document.querySelectorAll<Shelf>(`${HOME_SHOWN} ytd-rich-shelf-renderer[is-shorts]`)) {
+      const count = Math.min(perRow * 2, shelf.data?.contents?.length ?? 0);
+      if (!count || !shelf.elementsPerRow) continue;
+      if (shelf.elementsPerRow !== count) shelf.elementsPerRow = count;
+      if (shelf.style.getPropertyValue(SHELF_COUNT_VAR) !== String(count)) shelf.style.setProperty(SHELF_COUNT_VAR, String(count));
+      changed.add(shelf);
+    }
+  }, TICK_MS);
+}
+
 export function startHomeMain(): void {
+  startShelves();
   startPreview();
   startGuide();
 }

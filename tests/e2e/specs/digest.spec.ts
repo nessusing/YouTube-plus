@@ -4,7 +4,7 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import { VIDEOS } from '../support/env';
 import { expect, test } from '../support/fixtures';
-import { closeMenu, homeItems, openMenu, pickItem, related, videoIdOf } from '../support/ui';
+import { closeMenu, homeItems, openMenu, pageTip, pickItem, related, videoIdOf } from '../support/ui';
 import { lastToast, serviceWorker, storageGet, storageRemove, storageSet } from '../support/yt';
 
 const ADD = 'Add to Digest later';
@@ -23,6 +23,9 @@ async function openReports(ctx: BrowserContext): Promise<Page> {
   await page.goto(new URL('/reports.html', (await serviceWorker(ctx)).url()).href);
   return page;
 }
+
+const local = async (ctx: BrowserContext) => (await serviceWorker(ctx)).evaluate(() =>
+  (globalThis as unknown as { chrome: { storage: { local: { get(k: null): Promise<Record<string, unknown>> } } } }).chrome.storage.local.get(null));
 
 test.afterEach(async ({ ctx, account }) => {
   await storageRemove(ctx, 'sync', `digest/list/${account.me.key}`);
@@ -60,10 +63,20 @@ test('F-27-AC2 F-27-AC3 F-27-AC4 a video\'s ⋮ menu adds it to the list, once; 
   await expect(reports.locator('#list .row')).toHaveCount(1);
   await expect(reports.locator('#list .row strong')).not.toHaveText(videoId);
   await expect(reports.locator('#list .thumb span')).toHaveText(/\d:\d\d/);
-  await reports.locator('#list button', { hasText: 'Remove' }).click();
+  await reports.locator('#pick-all').check();
+  await reports.locator('#bulk-delete').click();
   await expect(reports.locator('#list .row')).toHaveCount(0);
   await expect.poll(() => lists.videos(id), { timeout: 30_000 }).toEqual([]);
   await reports.close();
+});
+
+test('F-01-AC9 F-27-AC4 the top bar button has its tooltip on the watch page too, where the recommendations scroll by themselves', async ({ page, open }) => {
+  await open(`/watch?v=${VIDEOS.a}`);
+  await expect(button(page)).toHaveCount(1);
+  await page.waitForTimeout(3000); // the column is moving by then
+  await button(page).hover();
+  await page.waitForTimeout(800);
+  expect(await pageTip(page)).toMatch(/^Digest later/);
 });
 
 test('F-27-AC2 a ⋮ menu opened the moment the page shows has the entry too', async ({ page }) => {
@@ -95,7 +108,7 @@ test('F-27-AC1 F-27-AC2 on the home page too; switched off, entry and button are
   }
 });
 
-test('F-27-AC6 F-27-AC7 F-27-AC13 F-27-AC14 a real report: made, off the list, asked about, deleted with its notebook', async ({ open, ctx, account, lists }) => {
+test('F-27-AC6 F-27-AC7 F-27-AC13 F-27-AC14 F-27-AC18 a real report: made, off the list, asked about, deleted with its notebook', async ({ open, ctx, account, lists }) => {
   test.skip(!REAL, 'spends Notebook usage: set YTPP_E2E_NOTEBOOK=1');
   test.setTimeout(REAL === 'audio' ? 600_000 : 180_000);
   const id = await lists.create([TALK], 'digest-real');
@@ -108,13 +121,16 @@ test('F-27-AC6 F-27-AC7 F-27-AC13 F-27-AC14 a real report: made, off the list, a
   await expect(page.locator('#go')).toHaveText(/^Generate 1 · about /);
   await page.locator('#go').click();
   await expect(page.locator('#article h1')).toHaveText(/Procrastinator/, { timeout: 120_000 });
-  const text = await page.locator('#article .text').innerText();
+  const text = await page.locator('#report .text').innerText();
   expect(text.length).toBeGreaterThan(400);
   expect(text).not.toMatch(/\[\d+\]|\?\?/);
   await expect(page.locator('.lead b')).toHaveText(/^(The report is enough|Worth watching): /);
   await expect(page.locator('.suggest button')).toHaveCount(3);
   await expect.poll(() => lists.videos(id), { timeout: 30_000 }).toEqual([]);
 
+  // F-27-AC18: its notebook is gone by now, and a question makes do without.
+  const stored = async () => Object.entries(await local(ctx)).filter(([k]) => k.startsWith('digest/report/')).map(([, v]) => v as { notebookId?: string });
+  if (REAL !== 'audio') await expect.poll(async () => (await stored()).map((r) => r.notebookId ?? 'none'), { timeout: 20_000 }).toEqual(['none']);
   await page.locator('#ask-input').fill('In one sentence: who is the Panic Monster?');
   await page.locator('#ask-send').click();
   await expect(page.locator('#ask-send')).toBeEnabled({ timeout: 60_000 });
@@ -132,10 +148,10 @@ test('F-27-AC6 F-27-AC7 F-27-AC13 F-27-AC14 a real report: made, off the list, a
     await expect(page.locator('#now-time')).toHaveText(/^0:0[2-9]/, { timeout: 15_000 });
   }
 
-  await page.getByRole('button', { name: 'Delete' }).click();
+  await page.locator('#report').getByRole('button', { name: 'Delete' }).click();
   await expect(page.locator('#toast')).toContainText('deleted');
   await expect.poll(async () => {
-    const all = await (await serviceWorker(ctx)).evaluate(() => (globalThis as unknown as { chrome: { storage: { local: { get(k: null): Promise<Record<string, unknown>> } } } }).chrome.storage.local.get(null));
+    const all = await local(ctx);
     return [Object.keys(all).filter((k) => k.startsWith('digest/report/')).length, (all['digest/state'] as { notebooks: string[] }).notebooks.length];
   }, { timeout: 40_000 }).toEqual([0, 0]);
   await page.close();

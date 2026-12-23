@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // F-01-AC9: our stand-in for YouTube's page tooltip (core/tooltip.ts) in a fake page.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { tooltip } from '@/core/tooltip';
+import { tooltip, TOOLTIP_TAG } from '@/core/tooltip';
 
 const shown = () => {
   const host = document.querySelector<HTMLElement>('ytpp-tooltip');
@@ -34,6 +34,24 @@ describe('page tooltip', () => {
 
   it('F-01-AC9 keeps the browser from showing a native one, its own or an ancestor\'s', () => {
     expect(button.getAttribute('title')).toBe('');
+  });
+
+  it('F-01-AC9 stays while something else scrolls (the recommendations scroll by themselves, F-24); goes when its own container does', () => {
+    const other = document.createElement('div');
+    const box = document.createElement('div');
+    const host = document.createElement('div');
+    const inner = document.createElement('button');
+    host.attachShadow({ mode: 'open' }).append(inner);
+    box.append(host);
+    document.body.append(other, box);
+    tooltip(inner, () => 'In a shadow root');
+    fire(inner, 'pointerenter');
+    other.dispatchEvent(new Event('scroll'));
+    expect(document.querySelector(TOOLTIP_TAG)).not.toBeNull();
+    box.dispatchEvent(new Event('scroll'));
+    expect(document.querySelector(TOOLTIP_TAG)).toBeNull();
+    other.remove();
+    box.remove();
   });
 
   it('F-01-AC9 goes on a press, on scrolling and on Escape', () => {

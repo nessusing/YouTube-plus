@@ -41,9 +41,13 @@ header { grid-area: head; display: flex; align-items: center; gap: 16px; padding
 .icon:hover { background: var(--chip); }
 #notice { grid-area: notice; margin: 0 16px 8px 24px; padding: 10px 16px; border-radius: 12px; background: var(--chip); display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; }
 
-main { grid-area: main; display: grid; grid-template-columns: 372px minmax(0, 1fr); overflow: hidden; }
+main { grid-area: main; display: grid; grid-template-columns: 300px minmax(0, 1fr); overflow: hidden; }
 .side { display: flex; flex-direction: column; overflow: hidden; padding-left: 12px; }
-.tabs { display: flex; gap: 8px; padding: 8px 12px 12px; }
+.tabs { display: flex; gap: 8px; padding: 8px 8px 8px; }
+.bulk { display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 0 8px 4px; color: var(--muted); }
+.bulk label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.bulk .pill { height: 32px; padding: 0 12px; color: var(--fg); }
+#list input, .bulk input { width: 18px; height: 18px; margin: 0; accent-color: var(--link); cursor: pointer; }
 .pill { height: 36px; padding: 0 14px; border-radius: 18px; background: var(--chip); font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
 .pill:hover:not(:disabled) { background: var(--chip2); }
 .pill svg { width: 20px; height: 20px; }
@@ -51,13 +55,18 @@ main { grid-area: main; display: grid; grid-template-columns: 372px minmax(0, 1f
 .pill[aria-selected=true]:hover, .pill.on:hover, .pill.primary:hover:not(:disabled) { background: var(--fg); opacity: .88; }
 #list { flex: 1; overflow-y: auto; padding-bottom: 16px; }
 .empty { color: var(--muted); padding: 12px; margin: 0; }
-.row { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 12px; width: 100%; padding: 8px 12px; border-radius: 12px; text-align: left; align-items: start; }
-button.row, label.row { cursor: pointer; }
+.row { position: relative; border-radius: 12px; }
 .row:hover { background: var(--chip); }
 .row.current { background: var(--chip2); }
-.row:disabled { opacity: 1; }
-.row.queued { grid-template-columns: 20px 112px minmax(0, 1fr); }
-.row.queued input { width: 18px; height: 18px; margin: 22px 0 0; accent-color: var(--fg); }
+.open { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 10px; width: 100%; padding: 8px; text-align: left; align-items: start; cursor: pointer; }
+.open:disabled { opacity: 1; cursor: default; }
+/* On the thumbnail's corner: in Waiting always, among reports once wanted. */
+.pick { position: absolute; left: 8px; top: 8px; z-index: 1; padding: 4px; border-radius: 8px 0 8px 0; background: rgba(0, 0, 0, .6); display: flex; cursor: pointer; }
+.row.report .pick { opacity: 0; }
+.row.report:hover .pick, .row.report .pick:focus-within, #list.picking .pick { opacity: 1; }
+@media (hover: none) { .row.report .pick { opacity: 1; } }
+.drop { position: absolute; right: 8px; bottom: 6px; color: var(--muted); font-size: 13px; line-height: 18px; text-decoration: underline; }
+.row.queued .open { padding-bottom: 26px; }
 .thumb { position: relative; aspect-ratio: 16/9; border-radius: 8px; overflow: hidden; display: block; background: var(--chip); }
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .thumb span { position: absolute; right: 4px; bottom: 4px; background: rgba(0, 0, 0, .8); color: #fff; font-size: 12px; font-weight: 500; line-height: 16px; padding: 0 4px; border-radius: 4px; }
@@ -65,10 +74,9 @@ button.row, label.row { cursor: pointer; }
 .row.read strong { font-weight: 400; color: var(--muted); }
 .meta { color: var(--muted); font-size: 13px; line-height: 18px; display: flex; flex-wrap: wrap; gap: 0 8px; align-items: center; margin-top: 3px; }
 .meta svg { width: 16px; height: 16px; }
-.meta button { text-decoration: underline; }
 .bad { color: var(--warn); }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--link); }
-.make { border-top: 1px solid var(--line); padding: 12px 12px 16px; display: grid; gap: 8px; }
+.make { border-top: 1px solid var(--line); padding: 12px 8px 16px; display: grid; gap: 8px; }
 .make label { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 select { height: 36px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 0 8px; }
 .make .pill { height: 40px; border-radius: 20px; margin-top: 4px; }
@@ -126,7 +134,7 @@ footer { grid-area: foot; border-top: 1px solid var(--line); display: grid; grid
 .to-list { display: none; }
 
 @media (max-width: 1100px) {
-  main { grid-template-columns: 320px minmax(0, 1fr); }
+  main { grid-template-columns: 264px minmax(0, 1fr); }
 }
 @media (max-width: 900px) {
   .hero { grid-template-columns: minmax(0, 1fr); }

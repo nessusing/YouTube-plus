@@ -4,7 +4,7 @@
 import { extractTokens, mapHttpStatus } from '@/features/tldr/protocol';
 import {
   addedSource, addVideoParams, answerText, artifactRows, artifactsParams, audioParams, chatParams, createdId, createParams, frames,
-  getParams, listParams, madeArtifact, mapStatus, notebookCount, notebookSources, parseQuota, quotaParams, removeParams, reportParams, RPC,
+  getParams, listParams, madeArtifact, mapStatus, notebookCount, notebookEnding, notebookSources, parseQuota, quotaParams, removeParams, reportParams, RPC,
   type ArtifactRow, type SourceRow,
 } from './protocol';
 import { NotebookError, type Quota, type Voice } from './types';
@@ -27,10 +27,6 @@ export class NotebookClient {
   private reqid = 10000 + Math.floor(Math.random() * 90000);
 
   constructor(private account: () => number) {}
-
-  notebookUrl(id: string): string {
-    return `${NOTEBOOK_URL}/notebook/${id}?authuser=${this.account()}`;
-  }
 
   tokens(force = false): Promise<Tokens> {
     const c = this.cached;
@@ -153,6 +149,10 @@ export class NotebookClient {
     } catch (e) {
       if (!(e instanceof NotebookError) || e.code !== 'gone') throw e;
     }
+  }
+
+  async findNotebook(titleEnd: string): Promise<string | undefined> {
+    return notebookEnding(await this.rpc(RPC.list, listParams()), titleEnd);
   }
 
   async countNotebooks(): Promise<number> {

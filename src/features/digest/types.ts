@@ -57,8 +57,17 @@ export interface Report extends VideoInfo {
   /** Audio asked for along with the text. */
   wantAudio?: Voice;
   from?: ListRef;
+  /** Only while something is being made or asked: gone afterwards (F-27-AC18). */
   notebookId?: string;
   sourceId?: string;
+  /** A notebook is being created: after a restart it may exist without its ID here. */
+  creating?: boolean;
+  /** The notebook has read the video. */
+  nbReady?: boolean;
+  /** Its conversation already knows the report. */
+  primed?: boolean;
+  /** Kept until then for the next question. */
+  idleUntil?: number;
   /** The Reports artifact being written (mode report). */
   artifactId?: string;
   digest?: Digest;

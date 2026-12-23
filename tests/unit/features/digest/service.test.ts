@@ -17,7 +17,7 @@ function notebook() {
   let n = 0;
   return {
     tokens: vi.fn(async () => ({ at: '', bl: '', sid: '' })),
-    createNotebook: vi.fn(async () => `nb${++n}`),
+    createNotebook: vi.fn(async (_title: string) => `nb${++n}`),
     addVideo: vi.fn(async (nb: string) => ({ id: `src-${nb}`, status: 2, title: 'From Notebook', channel: 'Chan' })),
     sources: vi.fn(async (): Promise<{ id: string; status: number }[]> => []),
     makeReport: vi.fn(async () => 'art-report'),
@@ -27,8 +27,9 @@ function notebook() {
       { id: 'art-audio', kind: 'audio' as const, status: 3, url: 'https://a', seconds: 90 },
     ]),
     download: vi.fn(async () => new Blob(['sound'])),
-    removeNotebook: vi.fn(async () => {}),
+    removeNotebook: vi.fn(async (_id: string) => {}),
     countNotebooks: vi.fn(async () => 5),
+    findNotebook: vi.fn(async (): Promise<string | undefined> => undefined),
     quota: vi.fn(async (): Promise<Quota | undefined> => plenty),
     chat: vi.fn(async (_nb: string, _s: string, _q: string, onText?: (t: string) => void) => {
       onText?.('✔');
@@ -187,6 +188,18 @@ describe('making reports', () => {
     expect(c.chat.mock.calls[0]!.slice(0, 2)).toEqual(['nb-old', 'src-old']);
   });
 
+  it('F-27-AC9 F-27-AC18 stopped between creating a notebook and noting it: that one is found and used, not left behind', async () => {
+    await fakeBrowser.storage.local.set({ [`${REPORT_PREFIX}r1`]: { ...video('a'), id: 'r1', createdAt: 1, mode: 'chat', stage: 'notebook', creating: true, unread: true, chat: [] } });
+    const c = notebook();
+    c.findNotebook.mockResolvedValue('nb-lost');
+    const { svc } = setup(c);
+    await svc.resume();
+    await done();
+    expect(c.findNotebook).toHaveBeenCalledWith('r1');
+    expect(c.createNotebook).not.toHaveBeenCalled();
+    await until(async () => expect(c.removeNotebook).toHaveBeenCalledWith('nb-lost'));
+  });
+
   it('F-27-AC9 a report already submitted is waited for, not submitted again; the alarm stops when all is done', async () => {
     await fakeBrowser.storage.local.set({ [`${REPORT_PREFIX}r1`]: { ...video('a'), id: 'r1', createdAt: 1, mode: 'report', stage: 'text', unread: true, chat: [], notebookId: 'nb', sourceId: 's', artifactId: 'art-report' } });
     const { svc, client } = setup();
@@ -250,17 +263,74 @@ describe('living with a report', () => {
     return { ...s, id: (await reports())[0]!.id };
   }
 
-  it('F-27-AC13 a question goes to its notebook; the answer grows and is kept', async () => {
+  it('F-27-AC18 nothing stays in Notebook: gone once the text is there, and only after the audio when there is some', async () => {
+    const { client } = await one();
+    expect(client.createNotebook.mock.calls[0]).toEqual([expect.stringMatching(/^YouTube\+ (temporary|临时) · Video a · .+-a$/)]);
+    await until(async () => expect(client.removeNotebook).toHaveBeenCalledWith('nb1'));
+    expect((await reports())[0]!.notebookId).toBeUndefined();
+
+    fakeBrowser.reset();
+    const c = notebook();
+    let ready = false;
+    c.artifacts.mockImplementation(async () => [{ id: 'art-audio', kind: 'audio', status: ready ? 3 : 2, url: 'https://a', seconds: 1 }] as never);
+    const { svc } = setup(c);
+    await svc.start([video('b')], LIST, { ...CHAT, audio: true });
+    await until(async () => expect(c.makeAudio).toHaveBeenCalled());
+    await new Promise((x) => setTimeout(x, 20));
+    expect(c.removeNotebook).not.toHaveBeenCalled();
+    ready = true;
+    await until(async () => expect(c.removeNotebook).toHaveBeenCalledWith('nb1'));
+  });
+
+  it('F-27-AC18 notebooks an earlier version left are deleted', async () => {
+    await fakeBrowser.storage.local.set({ [`${REPORT_PREFIX}r1`]: { ...video('a'), id: 'r1', createdAt: 1, mode: 'chat', stage: 'done', unread: false, chat: [], notebookId: 'nb-old', sourceId: 's', digest: { body: 'x', questions: [] } } });
+    const { svc, client } = setup();
+    await svc.resume();
+    expect(client.removeNotebook).toHaveBeenCalledWith('nb-old');
+    expect((await reports())[0]).toMatchObject({ digest: { body: 'x' } });
+    expect(await fakeBrowser.alarms.getAll()).toHaveLength(0);
+  });
+
+  it('F-27-AC13 F-27-AC18 a question gets a new notebook that is told the report; the next one goes on there; then it goes', async () => {
     const { svc, client, id } = await one();
+    await until(async () => expect(client.removeNotebook).toHaveBeenCalledWith('nb1'));
     client.chat.mockImplementation(async (_n, _s, _q, onText) => {
       onText?.('On quiet');
       return 'On quiet routes [2].';
     });
     const seen: string[] = [];
-    await svc.ask(id, 'When is a bus better?', (t) => seen.push(t));
-    expect(client.chat).toHaveBeenLastCalledWith('nb1', 'src-nb1', 'When is a bus better?', expect.any(Function));
+    await svc.ask(id, 'When is a bus better?', (x) => seen.push(x));
+    const [nb, src, asked] = client.chat.mock.calls.at(-1)!;
+    expect([nb, src]).toEqual(['nb2', 'src-nb2']);
+    expect(asked).toContain('A tram carries more people per driver');
+    expect(asked).toMatch(/Question: When is a bus better\?$/);
     expect(seen).toEqual(['On quiet']);
     expect((await reports())[0]!.chat).toEqual([{ q: 'When is a bus better?', a: 'On quiet routes.' }]);
+
+    await svc.resume();
+    await svc.ask(id, 'And at night?', () => {});
+    expect(client.chat.mock.calls.at(-1)!.slice(0, 3)).toEqual(['nb2', 'src-nb2', 'And at night?']);
+    expect(client.createNotebook).toHaveBeenCalledTimes(2);
+
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 4 * 60_000);
+    await svc.resume();
+    vi.mocked(Date.now).mockRestore();
+    expect(client.removeNotebook).toHaveBeenCalledWith('nb2');
+    await svc.ask(id, 'Why?', () => {});
+    expect(client.chat.mock.calls.at(-1)![2]).toContain('Q: And at night?');
+  });
+
+  it('F-27-AC18 a question that fails leaves no notebook behind either', async () => {
+    const { svc, client, id } = await one();
+    client.chat.mockRejectedValue(fail('quota'));
+    await expect(svc.ask(id, 'x', () => {})).rejects.toMatchObject({ code: 'quota' });
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 4 * 60_000);
+    await svc.resume();
+    vi.mocked(Date.now).mockRestore();
+    expect(client.removeNotebook).toHaveBeenCalledWith('nb2');
+    expect((await reports())[0]!.chat).toEqual([]);
   });
 
   it('F-27-AC14 rewriting keeps the old text until the new one is there, and when it fails', async () => {
@@ -275,7 +345,7 @@ describe('living with a report', () => {
     expect((await reports())[0]!.redoError).toBeUndefined();
   });
 
-  it('F-27-AC14 deleting can be undone for a few seconds, then text, audio and notebook go', async () => {
+  it('F-27-AC14 deleting can be undone for a few seconds, then text and audio go; the notebooks already had', async () => {
     const { svc, client, audio, id } = await one();
     await svc.makeAudio(id, 'brief');
     await until(async () => expect((await reports())[0]!.audio?.state).toBe('ready'));
@@ -284,7 +354,6 @@ describe('living with a report', () => {
     expect((await reports())[0]!.deletedAt).toBeTypeOf('number');
     await svc.restore(id);
     expect((await reports())[0]!.deletedAt).toBeUndefined();
-    expect(client.removeNotebook).not.toHaveBeenCalled();
 
     await svc.remove(id);
     const now = Date.now();
@@ -293,7 +362,8 @@ describe('living with a report', () => {
     vi.mocked(Date.now).mockRestore();
     expect(await reports()).toEqual([]);
     expect(audio.remove).toHaveBeenCalledWith(id);
-    expect(client.removeNotebook).toHaveBeenCalledWith('nb1');
+    // One for the text, one for the audio.
+    expect(client.removeNotebook.mock.calls).toEqual([['nb1'], ['nb2']]);
   });
 
   it('F-27-AC14 a notebook that could not be deleted is tried again later, also by a new worker', async () => {

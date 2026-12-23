@@ -91,7 +91,7 @@ describe('reading', () => {
   });
 
   it('F-27-AC11 opening one marks it read', () => {
-    $('[data-report=r2]').click();
+    $('[data-report=r2] .open').click();
     expect(last('unread')).toMatchObject({ id: 'r2', unread: false });
   });
 });
@@ -129,6 +129,18 @@ describe('generating', () => {
     await tick();
   });
 
+  it('F-27-AC14 waiting videos: all or some picked at once and removed together', async () => {
+    $('#tab-queue').click();
+    expect($('#bulk-delete').hidden).toBe(true);
+    $('#pick-all').click();
+    expect($('#pick-text').textContent).toBe('3 selected');
+    $('#pick-q2').click();
+    expect($<HTMLInputElement>('#pick-all').indeterminate).toBe(true);
+    $('#bulk-delete').click();
+    expect(last('dequeue')).toMatchObject({ videoIds: ['q1', 'q3'] });
+    $('#tab-reports').click();
+  });
+
   it('F-27-AC5 a waiting video can be removed', () => {
     $('#tab-queue').click();
     byText('#list button', 'Remove').click();
@@ -154,7 +166,7 @@ describe('managing', () => {
     expect(last('redo')).toMatchObject({ id: 'r2', mode: 'report' });
     byText('.menu li button', 'Mark as unread').click();
     expect(last('unread')).toMatchObject({ id: 'r2', unread: true });
-    byText('.pill', 'Delete').click();
+    byText('#report .pill', 'Delete').click();
     expect(last('delete')).toMatchObject({ id: 'r2' });
     await put(report('r2', { deletedAt: 1 }));
     expect($('h1').textContent).toBe('Title r1');
@@ -164,9 +176,32 @@ describe('managing', () => {
     expect($('h1').textContent).toBe('Title r2');
   });
 
+  it('F-27-AC14 several reports: picked and deleted together, one Undo brings all back; the text on the right moves on', async () => {
+    await put(report('r3'), report('r4', { stage: 'text', digest: undefined }));
+    $('[data-report=r3] .open').click();
+    expect(all('#list .row')).toHaveLength(4);
+    $('#pick-report-r3').click();
+    $('#pick-report-r2').click();
+    expect($('#pick-text').textContent).toBe('2 selected');
+    sent.length = 0;
+    $('#bulk-delete').click();
+    expect(sent.filter((m) => m.op === 'delete').map((m) => m.id)).toEqual(['r3', 'r2']);
+    expect($('#toast').textContent).toBe('2 deletedUndo');
+    await put(report('r2', { deletedAt: 1 }), report('r3', { deletedAt: 1 }));
+    expect($('h1').textContent).toBe('Title r1');
+    byText('#toast button', 'Undo').click();
+    expect(sent.filter((m) => m.op === 'undo').map((m) => m.id)).toEqual(['r3', 'r2']);
+    await put(report('r2'), report('r3'));
+    await fakeBrowser.storage.local.remove([`${REPORT_PREFIX}r3`, `${REPORT_PREFIX}r4`]);
+    await tick();
+    $('[data-report=r2] .open').click();
+  });
+
   it('F-27-AC13 asking: the answer grows, then stays; all under the report; suggestions go once used; Copy takes the answers along', async () => {
     byText('.suggest button', 'Why so?').click();
     expect(ports[0]!.sent).toEqual([{ id: 'r2', q: 'Why so?' }]);
+    // Its notebook is gone: say what takes a moment (F-27-AC18).
+    expect($('.answer').textContent).toMatch(/reads the video again first/);
     ports[0]!.reply({ text: 'Because' });
     expect($('.answer').textContent).toBe('Because');
     expect($<HTMLButtonElement>('#ask-send').disabled).toBe(true);
@@ -237,7 +272,7 @@ describe('the player', () => {
     $('#rate').click();
     expect(a.playbackRate).toBe(1.25);
     $('#tab-reports').click();
-    $('[data-report=r1]').click();
+    $('[data-report=r1] .open').click();
     expect($('#now-title').textContent).toBe('Title r2');
     expect($('#player').hidden).toBe(false);
     $('#player-close').click();

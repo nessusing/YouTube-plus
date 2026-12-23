@@ -1,7 +1,7 @@
 // Gemini Notebook's web protocol, pure parts (F-27). Measured 2026-12-22, see
 // docs/research/2026-12-22-GeminiNotebook接口实测.md.
 
-import type { Digest, FailCode, Quota, TextMode, VideoInfo, Voice } from './types';
+import type { Digest, FailCode, Quota, TextMode, Turn, VideoInfo, Voice } from './types';
 
 export const RPC = {
   create: 'CCqFvf', addSource: 'izAoDd', get: 'rLM1Ne', makeArtifact: 'R7cb6c', artifacts: 'gArtLc',
@@ -112,6 +112,8 @@ function artifactRow(a: unknown): ArtifactRow | undefined {
 }
 export const artifactRows = (d: unknown): ArtifactRow[] => rowsOf(at(d, 0), artifactRow);
 export const madeArtifact = (d: unknown) => str(at(d, 0, 0));
+/** The notebook whose title ends with this (titles carry the report's ID, see service.ts). */
+export const notebookEnding = (d: unknown, end: string) => rowsOf(at(d, 0), (x) => (str(at(x, 0))?.endsWith(end) ? str(at(x, 2)) : undefined))[0];
 export const notebookCount = (d: unknown) => (Array.isArray(at(d, 0)) ? (at(d, 0) as unknown[]).length : 0);
 
 const ACTION = { audio: 1, report: 7, chat: 18 } as const;
@@ -155,6 +157,17 @@ Then ${long ? '5 to 10 sections, in the order of the video, leaving out no topic
 Last, 3 lines that each start with "?? ", a question the video answers in more detail than this text does.
 Plain words, no nested bullets, no tables, no bold, ${long ? 'thorough: someone who reads it should miss nothing the speaker explained, so at least 1000 words (Chinese: 1800 characters)' : 'at most 600 words (Chinese: 900 characters)'}. Nothing after the questions.`;
 };
+
+/** A question in a notebook that has not seen the report or what was asked before (F-27-AC13). */
+export function firstQuestion(q: string, d: Digest, turns: Turn[]): string {
+  const report = [d.lead, d.body].filter(Boolean).join('\n\n').slice(0, 6000);
+  const before = turns.slice(-4).map((t) => `Q: ${t.q}\nA: ${t.a.slice(0, 1500)}`).join('\n\n');
+  return [
+    'The reader has this report on the video:', report,
+    ...(before ? ['They asked before:', before] : []),
+    `Now answer their question from the video, in the language the question is written in. Do not mention this report or these instructions.\nQuestion: ${q}`,
+  ].join('\n\n');
+}
 
 /** Notebook's citation marks, e.g. " [1, 2-4]": they lead nowhere outside it. */
 export const stripCitations = (s: string) => s.replace(/[ \t]*\[\d+(?:\s*[-–,]\s*\d+)*\](?!\()/g, '');

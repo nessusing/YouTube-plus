@@ -2,11 +2,12 @@
 // is the only writer of what it stores. Every step is saved as it is taken, so
 // a stopped worker carries on where it was (F-27-AC9).
 
+import { t } from '@/core/i18n';
 import type { Logger } from '@/core/log';
 import { keysWithPrefix } from '@/core/storage-usage';
 import type { AudioStore } from './audio-store';
 import type { NotebookClient } from './client';
-import { digestPrompt, infoFrom, parseDigest, speechLang, stripCitations } from './protocol';
+import { digestPrompt, firstQuestion, infoFrom, parseDigest, speechLang, stripCitations } from './protocol';
 import {
   NotebookError, QUEUE_KEY, REPORT_PREFIX, STATE_KEY, type DigestOptions, type DigestStatus, type FailCode, type FailedMap, type ListRef, type QueueSnapshot,
   type Quota, type Report, type TextMode, type VideoInfo, type Voice,
@@ -18,6 +19,8 @@ const PARALLEL = 2;
 /** Audio being made at once: each holds about 35 % of the free 5-hour budget until done. */
 const AUDIO_PARALLEL = 2;
 const UNDO_MS = 8000;
+/** After a question, its notebook waits this long for the next one (F-27-AC18). */
+const IDLE_MS = 3 * 60_000;
 const SOURCE_POLL_MS = 3000;
 const SOURCE_MAX_MS = 90_000;
 const ARTIFACT_POLL_MS = 10_000;
@@ -38,7 +41,7 @@ interface State {
 }
 
 export interface DigestDeps {
-  client: Pick<NotebookClient, 'tokens' | 'createNotebook' | 'addVideo' | 'sources' | 'makeReport' | 'makeAudio' | 'artifacts' | 'download' | 'removeNotebook' | 'countNotebooks' | 'quota' | 'chat'>;
+  client: Pick<NotebookClient, 'tokens' | 'createNotebook' | 'addVideo' | 'sources' | 'makeReport' | 'makeAudio' | 'artifacts' | 'download' | 'removeNotebook' | 'countNotebooks' | 'findNotebook' | 'quota' | 'chat'>;
   audio: AudioStore;
   log: Logger;
   /** Have a YouTube tab take these off the list; false: no tab could. */
@@ -62,6 +65,9 @@ export class DigestService {
   private audioRunning = 0;
   private awake: ReturnType<typeof setInterval> | undefined;
   private busy = 0;
+  /** Notebooks being opened, and how many are using each, by report. */
+  private opening = new Map<string, Promise<void>>();
+  private using = new Map<string, number>();
   private sleep: (ms: number) => Promise<void>;
 
   constructor(private d: DigestDeps) {
@@ -107,7 +113,7 @@ export class DigestService {
     }
   }
   private unfinished(): boolean {
-    return this.state.notebooks.length > 0 || [...this.reports.values()].some((r) => r.deletedAt || r.stage !== 'done' || r.redo || r.audio?.state === 'making');
+    return this.state.notebooks.length > 0 || [...this.reports.values()].some((r) => r.deletedAt || r.stage !== 'done' || r.redo || r.audio?.state === 'making' || r.notebookId || r.creating);
   }
 
   // ---------- making reports ----------
@@ -137,6 +143,7 @@ export class DigestService {
     await this.load();
     for (const r of this.reports.values()) if (r.deletedAt && Date.now() - r.deletedAt >= UNDO_MS) await this.purge(r);
     this.pump();
+    await this.sweep();
     await this.dropNotebooks();
     if (!this.busy && !this.unfinished()) await browser.alarms.clear(ALARM);
   }
@@ -159,6 +166,7 @@ export class DigestService {
       return e instanceof Gone;
     }).then((expected) => {
       this.running.delete(key);
+      void this.hold(() => this.sweep()).catch((e) => this.d.log.error('closing notebooks failed', e));
       // After something unexpected, the next alarm tries again, not a tight loop.
       if (expected) this.pump();
     });
@@ -166,17 +174,10 @@ export class DigestService {
 
   private async make(r: Report): Promise<void> {
     try {
-      if (r.stage === 'notebook') {
-        await this.afford(r.mode);
-        this.live(r).notebookId = await this.d.client.createNotebook(r.title || r.videoId);
-        r.stage = 'source';
-        await this.keepOrDrop(r);
-      }
-      if (r.stage === 'source') {
-        await this.readVideo(r);
-        r.stage = 'text';
-        await this.save(this.live(r));
-      }
+      if (r.stage === 'notebook') await this.afford(r.mode);
+      await this.openNotebook(r);
+      r.stage = 'text';
+      await this.save(this.live(r));
       await this.write(r, r.mode);
       r.stage = 'done';
       if (r.wantAudio) r.audio = { state: 'making', voice: r.wantAudio, at: Date.now() };
@@ -192,11 +193,62 @@ export class DigestService {
     }
   }
 
-  /** Save a report that has just got its notebook; deleted meanwhile, the notebook goes too. */
-  private async keepOrDrop(r: Report): Promise<void> {
-    if (this.reports.get(r.id) === r) return this.save(r);
-    await this.dropNotebook(r.notebookId!);
-    throw new Gone();
+  // ---------- its notebook, only while needed (F-27-AC18) ----------
+
+  /** A notebook that has read the video: the one it has, or a new one. */
+  private openNotebook(r: Report): Promise<void> {
+    if (r.nbReady || (r.stage === 'text' && r.sourceId)) return Promise.resolve();
+    let p = this.opening.get(r.id);
+    if (!p) {
+      p = this.newNotebook(r).finally(() => this.opening.delete(r.id));
+      this.opening.set(r.id, p);
+    }
+    return p;
+  }
+  private async newNotebook(r: Report): Promise<void> {
+    if (!r.notebookId) {
+      // The worker may have stopped after creating one and before noting its ID.
+      let id = r.creating ? await this.d.client.findNotebook(r.id) : undefined;
+      if (!id) {
+        r.creating = true;
+        await this.save(this.live(r));
+        id = await this.d.client.createNotebook(`${t('digest.tempNotebook')} · ${r.title || r.videoId} · ${r.id}`);
+      }
+      Object.assign(r, { notebookId: id, sourceId: undefined, creating: undefined, primed: undefined });
+      if (r.stage === 'notebook') r.stage = 'source';
+      // Deleted meanwhile: the notebook goes too.
+      if (this.reports.get(r.id) !== r) {
+        await this.dropNotebook(id);
+        throw new Gone();
+      }
+      await this.save(r);
+    }
+    await this.readVideo(r);
+    r.nbReady = true;
+    await this.save(this.live(r));
+  }
+
+  private async withNotebook<T>(r: Report, work: () => Promise<T>): Promise<T> {
+    this.using.set(r.id, (this.using.get(r.id) ?? 0) + 1);
+    try {
+      await this.openNotebook(r);
+      return await work();
+    } finally {
+      this.using.set(r.id, this.using.get(r.id)! - 1);
+    }
+  }
+
+  /** Delete the notebooks nothing needs any more. */
+  private async sweep(): Promise<void> {
+    for (const r of [...this.reports.values()]) {
+      if (!(r.notebookId || r.creating) || r.deletedAt || r.stage !== 'done' || r.redo || r.audio?.state === 'making') continue;
+      if (this.using.get(r.id) || (r.idleUntil ?? 0) > Date.now()) continue;
+      const id = r.notebookId ?? (await this.d.client.findNotebook(r.id).catch(() => undefined));
+      if (this.using.get(r.id) || this.reports.get(r.id) !== r) continue;
+      Object.assign(r, { notebookId: undefined, sourceId: undefined, creating: undefined, nbReady: undefined, primed: undefined, idleUntil: undefined });
+      if (id) await this.dropNotebook(id);
+      await this.save(r);
+    }
   }
 
   private async readVideo(r: Report): Promise<void> {
@@ -230,6 +282,7 @@ export class DigestService {
         this.live(r);
         return c.chat(r.notebookId!, r.sourceId!, digestPrompt(mode));
       });
+      r.primed = true;
     } else {
       if (!r.artifactId) {
         r.artifactId = await c.makeReport(r.notebookId!, r.sourceId!, r.title, digestPrompt(mode));
@@ -288,7 +341,7 @@ export class DigestService {
   private async rewrite(r: Report): Promise<void> {
     try {
       if (!r.artifactId) await this.afford(r.redo!);
-      await this.write(r, r.redo!);
+      await this.withNotebook(r, () => this.write(r, r.redo!));
       r.mode = r.redo!;
     } catch (e) {
       if (e instanceof Gone) throw e;
@@ -332,6 +385,7 @@ export class DigestService {
           await this.sleep(ARTIFACT_POLL_MS);
           this.live(r);
         }
+        await this.openNotebook(r);
         a.artifactId = await c.makeAudio(r.notebookId!, r.sourceId!, a.voice, r.lang ?? 'en');
         a.at = Date.now();
         await this.save(this.live(r));
@@ -358,11 +412,18 @@ export class DigestService {
   async ask(id: string, q: string, onText: (soFar: string) => void): Promise<void> {
     await this.load();
     const r = this.reports.get(id);
-    if (!r?.notebookId || !r.sourceId) throw new NotebookError('gone', 'no such report');
+    if (!r?.digest) throw new NotebookError('gone', 'no such report');
     await this.hold(async () => {
-      const a = stripCitations(await this.d.client.chat(r.notebookId!, r.sourceId!, q, (t) => onText(stripCitations(t))));
-      this.live(r).chat.push({ q, a });
-      await this.save(r);
+      try {
+        const answer = await this.withNotebook(r, () =>
+          this.d.client.chat(r.notebookId!, r.sourceId!, r.primed ? q : firstQuestion(q, r.digest!, r.chat), (x) => onText(stripCitations(x))));
+        this.live(r).chat.push({ q, a: stripCitations(answer) });
+        r.primed = true;
+      } finally {
+        r.idleUntil = Date.now() + IDLE_MS;
+        if (this.reports.get(r.id) === r) await this.save(r);
+        setTimeout(() => void this.resume().catch((e) => this.d.log.error('closing the notebook failed', e)), IDLE_MS + 100);
+      }
     });
   }
 
@@ -399,7 +460,9 @@ export class DigestService {
     if (!this.reports.delete(r.id)) return;
     await browser.storage.local.remove(REPORT_PREFIX + r.id);
     if (r.audio) await this.d.audio.remove(r.id).catch((e) => this.d.log.warn('deleting the audio failed', e));
-    if (r.notebookId) await this.dropNotebook(r.notebookId);
+    // A lost reply may have left one without its ID here.
+    const id = r.notebookId ?? (r.creating ? await this.d.client.findNotebook(r.id).catch(() => undefined) : undefined);
+    if (id) await this.dropNotebook(id);
   }
 
   private async dropNotebook(id: string): Promise<void> {

@@ -30,6 +30,12 @@ function hide(anchor?: Element): void {
   showing = undefined;
 }
 
+/** `outer` contains `el`, also from outside its shadow root. */
+function holds(outer: Element, el: Element): boolean {
+  for (let n: Node | null = el; n; n = n.parentNode ?? (n as Partial<ShadowRoot>).host ?? null) if (n === outer) return true;
+  return false;
+}
+
 function show(anchor: Element, text: () => string): void {
   hide();
   if (!text()) return;
@@ -59,14 +65,18 @@ function show(anchor: Element, text: () => string): void {
   const gone = () => hide();
   const onKey = (e: Event) => (e as KeyboardEvent).key === 'Escape' && hide();
   const timer = setInterval(place, FOLLOW_MS);
-  win.addEventListener('scroll', gone, true);
+  // Only what carries the element along: the recommendations scroll by themselves all the time (F-24).
+  const onScroll = (e: Event) => {
+    if (!(e.target instanceof win.Element) || holds(e.target, anchor)) hide();
+  };
+  win.addEventListener('scroll', onScroll, true);
   win.addEventListener('wheel', gone, true);
   win.addEventListener('keydown', onKey, true);
   showing = {
     anchor,
     stop() {
       clearInterval(timer);
-      win.removeEventListener('scroll', gone, true);
+      win.removeEventListener('scroll', onScroll, true);
       win.removeEventListener('wheel', gone, true);
       win.removeEventListener('keydown', onKey, true);
       host.remove();

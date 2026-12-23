@@ -69,7 +69,9 @@ let status: DigestStatus | undefined;
 let noTab = false;
 let tab: 'reports' | 'queue' = 'reports';
 let current: string | undefined;
+/** Waiting videos to generate or remove, and reports to delete. */
 const picked = new Set<string>();
+const pickedReports = new Set<string>();
 /** Questions on their way: the answer so far, or why it failed. */
 const asking = new Map<string, { q: string; text: string; error?: FailCode }>();
 const settings = await getSettings();
@@ -141,28 +143,59 @@ function reportRow(r: Report): HTMLElement {
     ? [spinner(), t(`digest.stage.${r.stage}` as MsgKey)]
     : [r.unread && unreadDot(), r.channel && el('span', { textContent: r.channel }), el('span', { textContent: when(r.createdAt) }),
       r.audio?.state === 'ready' && icon('audio'), r.audio?.state === 'making' && spinner()];
-  const row = el('button', { type: 'button', className: `row${r.id === current ? ' current' : ''}${busy || r.unread ? '' : ' read'}`, disabled: busy, onclick: () => select(r.id) },
-    thumb(r), el('span', {}, el('strong', { textContent: r.title || r.videoId }), el('span', { className: 'meta' }, ...meta)));
+  const row = el('div', { className: `row report${r.id === current ? ' current' : ''}${busy || r.unread ? '' : ' read'}` },
+    pickBox(`pick-report-${r.id}`, r.title || r.videoId, pickedReports, r.id),
+    el('button', { type: 'button', className: 'open', disabled: busy, onclick: () => select(r.id) },
+      thumb(r), el('span', {}, el('strong', { textContent: r.title || r.videoId }), el('span', { className: 'meta' }, ...meta))));
   row.dataset.report = r.id;
   return row;
 }
 
-function queueRow(v: VideoInfo): HTMLElement {
-  const f = failed[v.videoId];
-  const box = el('input', { type: 'checkbox', id: `pick-${v.videoId}`, checked: picked.has(v.videoId) });
+function pickBox(id: string, title: string, into: Set<string>, value: string): HTMLElement {
+  const box = el('input', { type: 'checkbox', id, checked: into.has(value), ariaLabel: t('digest.selectOne', { x: title }) });
   box.addEventListener('change', () => {
-    if (box.checked) picked.add(v.videoId);
-    else picked.delete(v.videoId);
+    if (box.checked) into.add(value);
+    else into.delete(value);
+    renderBulk();
     renderMake();
   });
-  const drop = el('button', { type: 'button', textContent: t('digest.remove') });
-  drop.addEventListener('click', (e) => {
-    e.preventDefault();
-    picked.delete(v.videoId);
-    if (queue) void sendDigest<'dequeue'>({ op: 'dequeue', from: { identity: queue.identity, listId: queue.listId }, videoIds: [v.videoId] });
-  });
-  return el('label', { className: 'row queued' }, box, thumb(v), el('span', {}, el('strong', { textContent: v.title || v.videoId }),
-    el('span', { className: 'meta' }, f ? el('span', { className: 'bad', textContent: failText(f.code) }) : v.channel), el('span', { className: 'meta' }, drop)));
+  return el('label', { className: 'pick' }, box);
+}
+
+function queueRow(v: VideoInfo): HTMLElement {
+  const f = failed[v.videoId];
+  return el('div', { className: 'row queued' }, pickBox(`pick-${v.videoId}`, v.title || v.videoId, picked, v.videoId),
+    el('label', { className: 'open', htmlFor: `pick-${v.videoId}` }, thumb(v), el('span', {}, el('strong', { textContent: v.title || v.videoId }),
+      el('span', { className: 'meta' }, f ? el('span', { className: 'bad', textContent: failText(f.code) }) : v.channel))),
+    el('button', { type: 'button', className: 'drop', textContent: t('digest.remove'), onclick: () => dequeue([v.videoId]) }));
+}
+
+function dequeue(videoIds: string[]): void {
+  for (const id of videoIds) picked.delete(id);
+  if (queue) void sendDigest<'dequeue'>({ op: 'dequeue', from: { identity: queue.identity, listId: queue.listId }, videoIds });
+}
+
+/** What the current tab shows, and which of it is picked (F-27-AC14). */
+function pickable(): { ids: string[]; set: Set<string> } {
+  return tab === 'queue' ? { ids: waiting().map((v) => v.videoId), set: picked } : { ids: listed().map((r) => r.id), set: pickedReports };
+}
+function renderBulk(): void {
+  const { ids, set } = pickable();
+  for (const id of set) if (!ids.includes(id)) set.delete(id);
+  $('bulk').hidden = !ids.length;
+  const all = $<HTMLInputElement>('pick-all');
+  all.checked = !!set.size && set.size === ids.length;
+  all.indeterminate = !!set.size && set.size < ids.length;
+  $('pick-text').textContent = set.size ? t('digest.selected', { n: set.size }) : t('digest.selectAll');
+  $('bulk-delete').hidden = !set.size;
+  $('bulk-delete').textContent = t(tab === 'queue' ? 'digest.remove' : 'digest.delete');
+  $('list').classList.toggle('picking', !!set.size);
+}
+
+/** The reports the search leaves, newest first. */
+function listed(): Report[] {
+  const k = $<HTMLInputElement>('find').value.trim().toLowerCase();
+  return shown().filter((r) => !k || [r.title, r.channel, r.digest?.lead, r.digest?.body].some((x) => x?.toLowerCase().includes(k)));
 }
 
 function renderList(): void {
@@ -177,11 +210,11 @@ function renderList(): void {
     list.replaceChildren(...(noTab ? [el('p', { className: 'empty' }, `${t('digest.noTab')} `, el('a', { href: 'https://www.youtube.com/', target: '_blank', textContent: t('digest.openYouTube') }))] : []),
       ...(items.length ? items.map(queueRow) : [el('p', { className: 'empty', textContent: t('digest.queueEmpty') })]));
   } else {
-    const k = $<HTMLInputElement>('find').value.trim().toLowerCase();
-    const found = shown().filter((r) => !k || [r.title, r.channel, r.digest?.lead, r.digest?.body].some((x) => x?.toLowerCase().includes(k)));
-    list.replaceChildren(...(found.length ? found.map(reportRow) : [el('p', { className: 'empty', textContent: t(k ? 'digest.noneFound' : 'digest.reportsEmpty') })]));
+    const found = listed();
+    list.replaceChildren(...(found.length ? found.map(reportRow) : [el('p', { className: 'empty', textContent: t($<HTMLInputElement>('find').value.trim() ? 'digest.noneFound' : 'digest.reportsEmpty') })]));
   }
   list.scrollTop = at;
+  renderBulk();
 }
 
 const optText = $<HTMLSelectElement>('opt-text');
@@ -260,7 +293,7 @@ let drawn = '';
 function renderArticle(): void {
   const r = report();
   // Drawn again only when something in it changed, so a menu or a selection in it survives.
-  const key = JSON.stringify([r && { ...r, unread: false, chat: [] }, status?.quota?.cost, playing?.id, finished().length > 0]);
+  const key = JSON.stringify([r && { ...r, unread: false, chat: [], notebookId: '', sourceId: '', nbReady: false, primed: false, idleUntil: 0, creating: false }, status?.quota?.cost, playing?.id, finished().length > 0]);
   if (key === drawn) return;
   drawn = key;
   const box = $('report');
@@ -285,24 +318,30 @@ function renderArticle(): void {
       pill(t('digest.watchVideo'), () => void browser.tabs.create({ url: `https://www.youtube.com/watch?v=${r.videoId}` }), 'out'),
       pill(t('tip.copy'), () => void navigator.clipboard.writeText(plainText(report() ?? r)).then(() => toast(t('tip.copied'))), 'copy'),
       redo,
-      pill(t('digest.delete'), () => removeReport(r), 'bin'),
+      pill(t('digest.delete'), () => removeReports([r.id]), 'bin'),
       menu(more, [
         [t('digest.markUnread'), () => { keepUnread = r.id; void sendDigest<'unread'>({ op: 'unread', id: r.id, unread: true }); }],
-        [t('digest.openNotebook'), () => void browser.tabs.create({ url: `https://notebook.google.com/notebook/${r.notebookId}?authuser=${settings.tldr.account}` })],
       ])),
     ...notes.map((x) => el('p', { className: 'bad', textContent: x })), textBox);
 }
 
-function removeReport(r: Report): void {
-  if (playing?.id === r.id) stopAudio();
-  const all = finished();
-  const i = all.findIndex((x) => x.id === r.id);
-  current = (all[i + 1] ?? all[i - 1])?.id;
-  if (!current) $('main').classList.remove('reading');
-  void sendDigest<'delete'>({ op: 'delete', id: r.id });
-  toast(t('digest.deleted'), () => {
-    void sendDigest<'undo'>({ op: 'undo', id: r.id });
-    current = r.id;
+function removeReports(ids: string[]): void {
+  if (playing && ids.includes(playing.id)) stopAudio();
+  const was = current;
+  if (current && ids.includes(current)) {
+    // The next one that stays, else the one before.
+    const all = finished();
+    const i = all.findIndex((x) => x.id === current);
+    current = [...all.slice(i + 1), ...all.slice(0, i).reverse()].find((x) => !ids.includes(x.id))?.id;
+    if (!current) $('main').classList.remove('reading');
+  }
+  for (const id of ids) {
+    pickedReports.delete(id);
+    void sendDigest<'delete'>({ op: 'delete', id });
+  }
+  toast(t('digest.deleted', { n: ids.length }), () => {
+    for (const id of ids) void sendDigest<'undo'>({ op: 'undo', id });
+    current = was;
   });
 }
 
@@ -351,7 +390,7 @@ function renderTurns(toEnd = false): void {
   box.replaceChildren(
     ...r.chat.flatMap((c) => [el('div', { className: 'question', textContent: c.q }), el('div', { className: 'answer' }, ...renderMarkdown(c.a))]),
     ...(now && !saved ? [el('div', { className: 'question', textContent: now.q }), el('div', { className: 'answer' }, ...renderMarkdown(now.text),
-      now.error ? el('span', { className: 'bad', textContent: failText(now.error) }) : !now.text && spinner())] : []),
+      now.error ? el('span', { className: 'bad', textContent: failText(now.error) }) : !now.text && el('span', { className: 'meta' }, spinner(), !r.nbReady && t('digest.opening')))] : []),
     el('div', { className: 'suggest' }, ...r.digest.questions.filter((q) => !asked.has(q)).map((q) => el('button', { type: 'button', textContent: q, onclick: () => ask(q) }))),
   );
   if (follow) pane.scrollTop = pane.scrollHeight;
@@ -491,6 +530,17 @@ askInput.setAttribute('aria-label', t('digest.askPlaceholder'));
 $('settings').addEventListener('click', () => void browser.runtime.sendMessage({ type: 'YouTube+/open-options', hash: 'digest' }));
 $('tab-reports').addEventListener('click', () => { tab = 'reports'; render(); });
 $('tab-queue').addEventListener('click', () => { tab = 'queue'; render(); void refreshQueue(); });
+$('pick-all').addEventListener('change', () => {
+  const { ids, set } = pickable();
+  if ($<HTMLInputElement>('pick-all').checked) for (const id of ids) set.add(id);
+  else set.clear();
+  render();
+});
+$('bulk-delete').addEventListener('click', () => {
+  const ids = [...pickable().set];
+  if (tab === 'queue') dequeue(ids);
+  else removeReports(ids);
+});
 $('go').addEventListener('click', () => {
   const videos = waiting().filter((v) => picked.has(v.videoId));
   if (!videos.length) return;

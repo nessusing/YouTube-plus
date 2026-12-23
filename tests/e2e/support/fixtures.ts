@@ -46,6 +46,8 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       for (const p of ctx.pages()) await minimize(p).catch(() => {});
       ctx.on('page', (p) => void minimize(p).catch(() => {}));
     }
+    // Each build starts with empty storage (EXTENSION_DIR): before any page, TL;DR off, or it asks Gemini about every thumbnail.
+    if (!(await storageGet(ctx, 'sync', 'settings'))) await storageSet(ctx, 'sync', { settings: { features: { tldr: false } } });
     await ctx.tracing.start({ screenshots: true, snapshots: true });
     await use(ctx);
     await ctx.tracing.stop();

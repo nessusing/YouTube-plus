@@ -10,7 +10,7 @@ export const TLDR_CACHE_PREFIX = 'tldr/cache/';
 /** Comment danmaku: one key per video (F-12-AC15). */
 export const DANMAKU_CACHE_PREFIX = 'danmaku/cache/';
 
-/** Digest later (F-27); the audio itself is in IndexedDB. */
+/** Digest (F-27); the audio itself is in IndexedDB. */
 export const DIGEST_PREFIX = 'digest/';
 
 export function categoryOf(key: string): StorageCategory {

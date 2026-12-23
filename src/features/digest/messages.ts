@@ -1,4 +1,4 @@
-// Digest later: messages between the YouTube tabs, the report page and the
+// Digest: messages between the YouTube tabs, the report page and the
 // service worker, which alone writes the reports (F-27).
 
 import type { DigestOptions, DigestStatus, ListRef, QueueSnapshot, TextMode, VideoInfo, Voice } from './types';

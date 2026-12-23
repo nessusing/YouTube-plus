@@ -534,7 +534,7 @@ const zh = {
   'check.dm.noComments': '第一页没有解析出评论，格式可能变了',
   'check.dm.got': '解析出 {n} 条',
 
-  // digest later (F-27)
+  // digest (F-27)
   'feature.digest': '稍后摘要',
   'opt.featureDesc.digest': '把不想看完的视频攒起来，手动让 Gemini Notebook 写成报告或音频，稍后看',
   'digest.add': '加入稍后摘要',
@@ -1158,16 +1158,16 @@ const en: Record<MsgKey, string> = {
   'check.dm.noComments': 'No comments parsed from the first page; the format may have changed',
   'check.dm.got': '{n} parsed',
 
-  // digest later (F-27)
-  'feature.digest': 'Digest later',
+  // digest (F-27)
+  'feature.digest': 'Digest',
   'opt.featureDesc.digest': 'Save videos you would rather not watch, have Gemini Notebook turn them into reports or audio when you say so, and read them later',
-  'digest.add': 'Add to Digest later',
-  'digest.added': 'Added to Digest later',
-  'digest.already': 'Already in Digest later',
-  'digest.addFailed': 'Not added to Digest later; see the YouTube+ log',
-  'digest.signedOut': 'Sign in to YouTube to use Digest later',
-  'digest.listName': 'YouTube+ Digest later',
-  'digest.buttonN': 'Digest later ({n} waiting)',
+  'digest.add': 'Add to Digest',
+  'digest.added': 'Added to Digest',
+  'digest.already': 'Already in Digest',
+  'digest.addFailed': 'Not added to Digest; see the YouTube+ log',
+  'digest.signedOut': 'Sign in to YouTube to use Digest',
+  'digest.listName': 'YouTube+ Digest',
+  'digest.buttonN': 'Digest ({n} waiting)',
   'digest.tab.reports': 'Reports {n}',
   'digest.tab.queue': 'Waiting {n}',
   'digest.find': 'Search reports',
@@ -1177,7 +1177,7 @@ const en: Record<MsgKey, string> = {
   'digest.selected': '{n} selected',
   'digest.selectOne': 'Select "{x}"',
   'digest.opening': 'Notebook reads the video again first, about 10 seconds…',
-  'digest.queueEmpty': 'Nothing here. Choose "Add to Digest later" in a video\'s ⋮ menu on YouTube.',
+  'digest.queueEmpty': 'Nothing here. Choose "Add to Digest" in a video\'s ⋮ menu on YouTube.',
   'digest.reportsEmpty': 'No reports yet. Pick videos under Waiting and generate.',
   'digest.noneFound': 'No reports found.',
   'digest.noTab': 'This is the list as last read. To update it, open or reload a YouTube tab.',
@@ -1243,7 +1243,7 @@ const en: Record<MsgKey, string> = {
   'digest.fail.transient': 'Connection error or timeout; try again',
   'opt.digest.title': 'Save videos, read the report later',
   'opt.digest.sub': 'Add videos from their ⋮ menu, then generate on the reports page. It uses the Gemini Notebook you are signed in to in this browser.',
-  'opt.digest.enable': 'Turn on Digest later',
+  'opt.digest.enable': 'Turn on Digest',
   'opt.digest.open': 'Open reports',
   'opt.digest.defaults': 'What each batch starts with; the reports page can change it for one batch.',
   'opt.digest.chatDesc': 'Short, only what the video says, about half a minute, costs next to nothing',

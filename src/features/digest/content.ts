@@ -1,4 +1,4 @@
-// Digest later in YouTube tabs (F-27): puts videos on the playlist, takes done
+// Digest in YouTube tabs (F-27): puts videos on the playlist, takes done
 // ones off it, and reads it for the report page.
 
 import { initLang, t } from '@/core/i18n';
@@ -47,7 +47,7 @@ export class DigestTab {
   private async newList(): Promise<string> {
     const id = await this.rpc.createList(t('digest.listName'));
     await browser.storage.sync.set({ [LIST_PREFIX + this.me.key]: { id } });
-    this.log.info('made the playlist for Digest later');
+    this.log.info('made the playlist for Digest');
     return id;
   }
 

@@ -57,17 +57,17 @@ describe('TL;DR icon and tooltip', () => {
     expect(writeText.mock.calls[0]![0]).toMatch(/Only half of it is about cats\.\n\n- First point\n- Second point\n- Third point$/);
   });
 
-  it('F-27-AC2 F-27-AC1 "Add to Digest later" sits in the tooltip while that feature is on, also when the video could not be read', () => {
+  it('F-27-AC2 F-27-AC1 "Add to Digest" sits in the tooltip while that feature is on, also when the video could not be read', () => {
     const add = vi.fn();
     const t = new Tooltip({ regenerate: vi.fn(), signin: vi.fn(), recheck: vi.fn() });
     const thumb = document.getElementById('thumb')!;
     t.open(thumb, 'abcdefghijk', READY);
-    expect(button('Add to Digest later')).toBeUndefined();
+    expect(button('Add to Digest')).toBeUndefined();
     provideDigestAdd(add);
     t.open(thumb, 'abcdefghijk', { state: 'unreadable', reason: 'no captions' });
-    expect(button('Add to Digest later')).toBeDefined();
+    expect(button('Add to Digest')).toBeDefined();
     t.open(thumb, 'abcdefghijk', READY);
-    button('Add to Digest later')!.click();
+    button('Add to Digest')!.click();
     provideDigestAdd(undefined);
     expect(add).toHaveBeenCalledWith('abcdefghijk');
     expect(document.querySelector('ytpp-tldr-tooltip')).toBeNull();

@@ -1,4 +1,4 @@
-// Digest later (F-27): videos saved for later, each turned into a report (and
+// Digest (F-27): videos saved for later, each turned into a report (and
 // audio) by Gemini Notebook.
 
 /** chat: Notebook's chat writes it, short; report: its Reports feature, asked for detail (D-056). */

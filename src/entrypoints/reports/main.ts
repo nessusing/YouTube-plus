@@ -1,4 +1,4 @@
-// The Digest later page (F-27): shows what the service worker stores and asks
+// The Digest page (F-27): shows what the service worker stores and asks
 // it for changes; it writes nothing itself.
 
 import { getLang, initLang, t, type MsgKey } from '@/core/i18n';

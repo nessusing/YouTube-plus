@@ -1,4 +1,4 @@
-// Digest later in the service worker (F-27): makes the reports and audio, and
+// Digest in the service worker (F-27): makes the reports and audio, and
 // is the only writer of what it stores. Every step is saved as it is taken, so
 // a stopped worker carries on where it was (F-27-AC9).
 

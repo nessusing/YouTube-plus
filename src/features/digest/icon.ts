@@ -1,4 +1,4 @@
-// The Digest later icon, a stomach (F-27-AC2, D-058), in the line style of
+// The Digest icon, a stomach (F-27-AC2, D-058), in the line style of
 // YouTube's own. Built node by node: YouTube's page takes no HTML strings.
 
 const SVG = 'http://www.w3.org/2000/svg';

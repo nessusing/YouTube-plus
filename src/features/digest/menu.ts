@@ -1,4 +1,4 @@
-// "Add to Digest later" in the videos' own ⋮ menus (F-27-AC2), pure parts.
+// "Add to Digest" in the videos' own ⋮ menus (F-27-AC2), pure parts.
 // The menus that carry an Add to queue are the ones about a video, and that
 // entry's command says which.
 

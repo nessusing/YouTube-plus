@@ -1,4 +1,4 @@
-// Digest later (F-27) on the real YouTube: the menu entry, the playlist and the
+// Digest (F-27) on the real YouTube: the menu entry, the playlist and the
 // report page. Making reports spends the test account's Notebook usage, so that
 // part runs only with YTPP_E2E_NOTEBOOK=1 (audio too: YTPP_E2E_NOTEBOOK=audio).
 import type { BrowserContext, Page } from '@playwright/test';
@@ -7,7 +7,7 @@ import { expect, test } from '../support/fixtures';
 import { closeMenu, homeItems, openMenu, pageTip, pickItem, related, videoIdOf } from '../support/ui';
 import { lastToast, serviceWorker, storageGet, storageRemove, storageSet } from '../support/yt';
 
-const ADD = 'Add to Digest later';
+const ADD = 'Add to Digest';
 const REAL = process.env.YTPP_E2E_NOTEBOOK;
 const TALK = 'arj7oStGLkU'; // a 14-minute talk with captions
 
@@ -48,14 +48,14 @@ test('F-27-AC2 F-27-AC3 F-27-AC4 a video\'s ⋮ menu adds it to the list, once; 
   await expect(icons).toHaveCount(1);
   expect((await icons.boundingBox())!.width).toBe(24);
   await item(page).click();
-  await expect.poll(() => lastToast(page)).toBe('Added to Digest later');
+  await expect.poll(() => lastToast(page)).toBe('Added to Digest');
   await expect(button(page)).toHaveAttribute('data-count', '1');
   // Reads from another tab can lag a little.
   await expect.poll(() => lists.videos(id)).toEqual([videoId]);
 
   await openMenu(page, it);
   await item(page).click();
-  await expect.poll(() => lastToast(page)).toBe('Already in Digest later');
+  await expect.poll(() => lastToast(page)).toBe('Already in Digest');
   await expect.poll(() => lists.videos(id)).toEqual([videoId]);
 
   // The top bar button opens the page.
@@ -78,7 +78,7 @@ test('F-01-AC9 F-27-AC4 the top bar button has its tooltip on the watch page too
   await expect.poll(() => page.locator('ytd-watch-flexy #secondary-inner > #related').evaluate((e) => e.scrollTop), { message: 'the column is moving' }).toBeGreaterThan(0);
   await button(page).hover();
   await page.waitForTimeout(800);
-  expect(await pageTip(page)).toMatch(/^Digest later/);
+  expect(await pageTip(page)).toMatch(/^Digest/);
 });
 
 test('F-27-AC2 a ⋮ menu opened the moment the page shows has the entry too', async ({ page }) => {

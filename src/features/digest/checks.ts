@@ -1,4 +1,4 @@
-// Digest later self-checks (F-27-AC17), run in the service worker.
+// Digest self-checks (F-27-AC17), run in the service worker.
 
 import { t } from '@/core/i18n';
 import type { SelfCheck } from '@/core/selfcheck';

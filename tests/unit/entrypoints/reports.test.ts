@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The Digest later page (F-27), loaded once against a fake browser whose
+// The Digest page (F-27), loaded once against a fake browser whose
 // service worker only records what it is asked.
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';

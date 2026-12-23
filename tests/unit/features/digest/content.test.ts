@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Digest later in a YouTube tab (F-27): the playlist, against a fake page.
+// Digest in a YouTube tab (F-27): the playlist, against a fake page.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { setLang } from '@/core/i18n';
@@ -68,7 +68,7 @@ describe('the playlist', () => {
     await Promise.all([t.add('aaaaaaaaaaa'), t.add('bbbbbbbbbbb')]);
     expect(rpc.createList).toHaveBeenCalledOnce();
     expect(await saved()).toBe('PL1');
-    expect(toasts.at(-1)).toEqual({ text: 'Added to Digest later', action: 'View' });
+    expect(toasts.at(-1)).toEqual({ text: 'Added to Digest', action: 'View' });
     expect(lists.get('PL1')!.map((x) => x.videoId)).toEqual(['aaaaaaaaaaa', 'bbbbbbbbbbb']);
     expect(ops('snapshot').at(-1)).toMatchObject({ added: ['bbbbbbbbbbb'], snapshot: { identity: 'me', listId: 'PL1' } });
   });
@@ -78,7 +78,7 @@ describe('the playlist', () => {
     await t.add('aaaaaaaaaaa');
     await t.add('aaaaaaaaaaa');
     expect(rpc.addToList).toHaveBeenCalledOnce();
-    expect(toasts.at(-1)).toMatchObject({ text: 'Already in Digest later', action: 'View' });
+    expect(toasts.at(-1)).toMatchObject({ text: 'Already in Digest', action: 'View' });
     // F-27-AC4: View opens the page.
     expect(ops('open')).toHaveLength(0);
     actions.at(-1)!();
@@ -97,7 +97,7 @@ describe('the playlist', () => {
     await t.add('aaaaaaaaaaa');
     await t.add('aaaaaaaaaaa');
     expect(rpc.addToList).toHaveBeenCalledOnce();
-    expect(toasts.at(-1)?.text).toBe('Already in Digest later');
+    expect(toasts.at(-1)?.text).toBe('Already in Digest');
     await t.add('bbbbbbbbbbb');
     expect(await t.waiting()).toBe(2);
   });
@@ -123,7 +123,7 @@ describe('the playlist', () => {
     const { t, rpc } = await tab(page(false));
     await t.add('aaaaaaaaaaa');
     expect(rpc.createList).not.toHaveBeenCalled();
-    expect(toasts.at(-1)?.text).toBe('Sign in to YouTube to use Digest later');
+    expect(toasts.at(-1)?.text).toBe('Sign in to YouTube to use Digest');
   });
 
   it('F-27-AC7 opening YouTube takes off what was finished meanwhile; another channel\'s list is not touched', async () => {
@@ -154,7 +154,7 @@ describe('on the page', () => {
     const button = () => document.querySelector<HTMLElement>(TOP_BUTTON_TAG);
     expect(button()!.dataset.count).toBe('2');
     expect(button()!.nextElementSibling!.tagName).toBe('YTD-TOPBAR-MENU-BUTTON-RENDERER');
-    expect(rpc.setLabel).toHaveBeenLastCalledWith('Add to Digest later');
+    expect(rpc.setLabel).toHaveBeenLastCalledWith('Add to Digest');
     digestAdd()!('aaaaaaaaaaa');
     await vi.waitFor(() => expect(rpc.addToList).toHaveBeenCalledOnce());
 

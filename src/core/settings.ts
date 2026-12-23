@@ -137,7 +137,7 @@ export interface Settings {
   danmaku: DanmakuSettings;
   watch: WatchSettings;
   home: HomeSettings;
-  /** Digest later (F-27): what a batch starts with. */
+  /** Digest (F-27): what a batch starts with. */
   digest: DigestOptions;
 }
 

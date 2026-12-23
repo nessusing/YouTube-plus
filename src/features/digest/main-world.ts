@@ -1,4 +1,4 @@
-// MAIN world side of Digest later (F-27): the entry in the official ⋮ menus and
+// MAIN world side of Digest (F-27): the entry in the official ⋮ menus and
 // the playlist calls. Never break the page: every handler swallows its own errors.
 
 import { playlistRows, type ListAction } from '@/features/queue/core';

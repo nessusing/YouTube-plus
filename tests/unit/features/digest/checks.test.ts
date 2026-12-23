@@ -10,7 +10,7 @@ const run = async (c: ReturnType<typeof client>) => {
   return out;
 };
 
-describe('Digest later self-checks', () => {
+describe('Digest self-checks', () => {
   beforeEach(() => setLang('en'));
 
   it('F-27-AC17 signed in and usage readable; no meter is only a warning', async () => {

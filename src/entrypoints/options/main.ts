@@ -331,7 +331,7 @@ async function renderTldr() {
 // Cheap (no network): keeps the Gemini status current, e.g. after signing in elsewhere.
 setInterval(() => void renderTldr(), 3000);
 
-// Gemini Notebook, for Digest later (F-27-AC16).
+// Gemini Notebook, for Digest (F-27-AC16).
 let notebook: DigestStatus | undefined;
 let checkingNotebook = false;
 function renderNotebook() {
@@ -697,7 +697,7 @@ group(player, t('opt.player.sub'), undefined, playerList, el('div', { className:
   group(player, t('opt.watch.group'), undefined, el('div', { className: 'stack' }, el('div', { className: 'option' }, sw, body), fromChip));
 }
 
-// ---------- digest later (F-27) ----------
+// ---------- digest (F-27) ----------
 
 const digestTab = sections.get('digest')!;
 pageHead(digestTab, t('feature.digest'), t('opt.digest.title'), t('opt.digest.sub'));

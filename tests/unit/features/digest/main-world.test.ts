@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
-// Digest later's page script (F-27): our entry and icon in YouTube's menus.
+// Digest's page script (F-27): our entry and icon in YouTube's menus.
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { TAG } from '@/features/digest/bridge';
 import { startDigestMain } from '@/features/digest/main-world';
 import { addOf } from '@/features/digest/menu';
 
-const LABEL = 'Add to Digest later';
+const LABEL = 'Add to Digest';
 const queueRow = (videoId: string) => ({
   listItemViewModel: { title: { content: 'Add to queue' }, rendererContext: { commandContext: { onTap: { innertubeCommand: { addToPlaylistCommand: { listType: 'PLAYLIST_EDIT_LIST_TYPE_QUEUE', videoId } } } } } },
 });

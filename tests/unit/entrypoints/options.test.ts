@@ -95,7 +95,7 @@ describe('settings page', () => {
     await change(feature('tldr'), true);
   });
 
-  it('F-27-AC16 the Digest later tab says whether Notebook is connected; Check looks again', async () => {
+  it('F-27-AC16 the Digest tab says whether Notebook is connected; Check looks again', async () => {
     tab('feature.digest');
     await tick();
     const here = () => document.querySelector('#panels > section:not([hidden])')!.textContent!;
@@ -110,7 +110,7 @@ describe('settings page', () => {
     tab('opt.tab.general');
   });
 
-  it('F-27-AC10 F-27-AC1 Digest later: its switch, and what a batch starts with', async () => {
+  it('F-27-AC10 F-27-AC1 Digest: its switch, and what a batch starts with', async () => {
     expect((await getSettings()).digest).toEqual({ text: 'chat', audio: false, voice: 'brief' });
     const pick = (name: string, value: string) => change($<HTMLInputElement>(`input[name="${name}"][value="${value}"]`), true);
     await pick('digest-text', 'report');

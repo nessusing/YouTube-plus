@@ -9,10 +9,10 @@ describe('the entry in a video\'s ⋮ menu', () => {
   for (const [name, row] of [['new-style', newRow], ['old-style', oldRow]] as const) {
     it(`F-27-AC2 ${name}: right after Add to queue, for the same video, and only once`, () => {
       const menu = [row('Add to queue', add('aaaaaaaaaaa')), row('Share', { shareEndpoint: {} })];
-      const got = withAdd(menu, 'Add to Digest later');
+      const got = withAdd(menu, 'Add to Digest');
       expect(got.map(addOf)).toEqual([undefined, 'aaaaaaaaaaa', undefined]);
-      expect(withAdd(got, 'Add to Digest later')).toEqual(got);
-      expect(JSON.stringify(got[1])).toContain('Add to Digest later');
+      expect(withAdd(got, 'Add to Digest')).toEqual(got);
+      expect(JSON.stringify(got[1])).toContain('Add to Digest');
     });
   }
 

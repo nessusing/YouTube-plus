@@ -14,6 +14,9 @@ const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
 // `@PAGE` / `@PLAYER`: the shared constant interpolated into a stylesheet.
 const ALLOWED = [PAGE_FONT, PLAYER_FONT, MONO_FONT, '@PAGE', '@PLAYER', 'inherit'];
 
+// The one exception: the Digest page's reading pane (F-27-AC19, D-068).
+const READING = { file: 'entrypoints/reports/style.css', v: 'Roboto, "LXGW Neo XiHei", Arial, sans-serif' };
+
 /** Every font family set in CSS: `font-family:`, the `font:` shorthand, `.fontFamily =`. */
 function families(source: string): string[] {
   // The braces of an interpolation would end the CSS value early.
@@ -35,7 +38,7 @@ describe('fonts and tooltips', () => {
   it('F-01-AC7 no source sets any other font family', () => {
     const all = files.flatMap((f) => families(f.text).map((v) => ({ file: f.name, v })));
     expect(all.length).toBeGreaterThan(10); // the scan finds them
-    expect(all.filter((x) => !ALLOWED.includes(x.v))).toEqual([]);
+    expect(all.filter((x) => !ALLOWED.includes(x.v))).toEqual([READING]);
   });
 
   it('F-01-AC7 the settings page loads YouTube\'s Roboto and Roboto Mono', () => {

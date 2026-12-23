@@ -62,6 +62,16 @@ beforeAll(async () => {
 afterAll(() => vi.restoreAllMocks());
 
 describe('reading', () => {
+  it('F-27-AC19 the theme follows the system until one is picked, and the pick is remembered', () => {
+    const select = $<HTMLSelectElement>('#theme');
+    expect(document.documentElement.dataset.theme).toBe('auto');
+    expect([...select.options].map((o) => o.value)).toEqual(['auto', 'paper', 'green', 'dark', 'youtube']);
+    select.value = 'green';
+    select.dispatchEvent(new Event('change'));
+    expect(document.documentElement.dataset.theme).toBe('green');
+    expect(localStorage.getItem('digest-theme')).toBe('green');
+  });
+
   it('F-27-AC11 the newest report opens: verdict, conclusion, sections; the list marks unread ones', () => {
     expect($('h1').textContent).toBe('Title r2');
     expect($('.lead').textContent).toBe('The report is enough: All here.Lead r2');

@@ -489,6 +489,26 @@ async function refreshQueue(): Promise<void> {
   renderList();
 }
 
+// ---------- theme (F-27-AC19) ----------
+
+const THEMES = ['auto', 'paper', 'green', 'dark', 'youtube'] as const;
+const THEME_KEY = 'digest-theme';
+/** This machine's choice only, so it stays in the page's own storage. */
+function setTheme(value: string | null): void {
+  const theme = THEMES.find((x) => x === value) ?? 'auto';
+  document.documentElement.dataset.theme = theme;
+  $<HTMLSelectElement>('theme').value = theme;
+}
+$('theme').append(...THEMES.map((v) => el('option', { value: v, textContent: t(`digest.theme.${v}`) })));
+$('theme').setAttribute('aria-label', t('digest.theme'));
+tooltip($('theme'), () => t('digest.theme'));
+$('theme').addEventListener('change', () => {
+  const { value } = $<HTMLSelectElement>('theme');
+  localStorage.setItem(THEME_KEY, value);
+  setTheme(value);
+});
+setTheme(localStorage.getItem(THEME_KEY));
+
 // ---------- everything together ----------
 
 function render(): void {

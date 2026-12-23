@@ -62,6 +62,14 @@ beforeAll(async () => {
 afterAll(() => vi.restoreAllMocks());
 
 describe('reading', () => {
+  it('F-27-AC19 the report and its follow-ups carry the video\'s language, for Chinese typesetting', async () => {
+    await put(report('r2', { unread: true, lang: 'zh' }));
+    expect($('.text').parentElement!.lang).toBe('zh');
+    expect($('#turns').lang).toBe('zh');
+    await put(report('r2', { unread: true }));
+    expect($('#turns').hasAttribute('lang')).toBe(false);
+  });
+
   it('F-27-AC19 the theme follows the system until one is picked, and the pick is remembered', () => {
     const select = $<HTMLSelectElement>('#theme');
     expect(document.documentElement.dataset.theme).toBe('auto');

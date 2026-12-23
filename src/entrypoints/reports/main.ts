@@ -380,6 +380,9 @@ function renderTurns(toEnd = false): void {
   $('ask').hidden = !r?.digest;
   if (!r?.digest) return;
   const box = $('turns');
+  // The answers are in the video's language, like the report.
+  if (r.lang) box.lang = r.lang;
+  else box.removeAttribute('lang');
   const pane = $('article');
   // An answer that grows is followed only by someone already at the end.
   const follow = toEnd || (asking.has(r.id) && pane.scrollHeight - pane.scrollTop - pane.clientHeight < 40);

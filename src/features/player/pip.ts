@@ -47,6 +47,8 @@ const DEFAULT_W = 400;
 const TIP_EDGE = 12;
 /** On a watch page, how long `i` may take to make the miniplayer. */
 const MINI_WAIT_MS = 4000;
+/** Not there by then: the click was probably ignored. */
+const MINI_AGAIN_MS = 1500;
 
 /** The PiP window's keys (YouTube's own do not reach it), by KeyboardEvent.code. */
 const PIP_KEYS: Record<string, string> = {
@@ -320,7 +322,12 @@ export function pip(log: Logger): Pip {
       w = await dp.requestWindow({ ...windowSize(), disallowReturnToOpener: true });
       if (fromWatch) {
         toMiniplayer();
-        if (!(await waitFor(inMiniplayer, MINI_WAIT_MS))) throw new Error('the miniplayer did not open');
+        // Just after the page has loaded, YouTube now and then ignores the button (seen 2026-12-22).
+        if (!(await waitFor(inMiniplayer, MINI_AGAIN_MS))) {
+          log.info('the miniplayer is not open yet: asking again');
+          if (!miniActive()) toMiniplayer();
+          if (!(await waitFor(inMiniplayer, MINI_WAIT_MS - MINI_AGAIN_MS))) throw new Error('the miniplayer did not open');
+        }
       }
       if (w.closed) return;
       // Turned off while it was opening: close() had no window to close yet.

@@ -44,10 +44,15 @@ export async function openMenu(page: Page, lockup: Locator): Promise<string[]> {
   const column = await page.locator('ytd-watch-flexy:not([hidden]) #secondary-inner').boundingBox({ timeout: 1000 }).catch(() => null);
   if (column) await page.mouse.move(column.x + column.width - 4, Math.max(column.y, 60) + 10);
   const old = lockup.locator('ytd-menu-renderer button');
-  const more = (await old.count()) ? old.first() : lockup.locator('button[aria-label]:not([aria-label^="TL;DR"])').last();
+  const fallback = lockup.locator('button[aria-label]:not([aria-label^="TL;DR"])').last();
+  const title = lockup.locator('#video-title');
+  let more = fallback;
   // Straight to the ⋯: YouTube's hover preview covers the thumbnail. Drawn anew while the page settles, the item can be gone for a moment.
   await expect(async () => {
-    await more.scrollIntoViewIfNeeded({ timeout: 3000 });
+    await lockup.scrollIntoViewIfNeeded({ timeout: 3000 });
+    // An old-style item draws its ⋮ late: point at its title and only then choose the button.
+    if (await title.count()) await title.first().hover({ timeout: 3000 });
+    more = (await old.count()) ? old.first() : fallback;
     await more.hover({ timeout: 3000 });
   }).toPass({ timeout: 30_000 });
   await more.click();

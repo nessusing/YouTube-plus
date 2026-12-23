@@ -77,6 +77,22 @@ describe('popping out and back', () => {
     expect(player()?.parentElement?.id).toBe('home');
   });
 
+  it('F-11-AC2 from the watch page: the miniplayer button ignored the first time is pressed again', async () => {
+    history.replaceState(null, '', '/watch?v=aaaaaaaaaaa');
+    document.body.innerHTML = '<ytd-app><ytd-watch-flexy><div id="movie_player"><video></video><button class="ytp-miniplayer-button"></button></div></ytd-watch-flexy><ytd-miniplayer></ytd-miniplayer></ytd-app>';
+    let clicks = 0;
+    document.querySelector('.ytp-miniplayer-button')!.addEventListener('click', () => {
+      if (++clicks < 2) return;
+      document.querySelector('ytd-miniplayer')!.append(document.getElementById('movie_player')!);
+      document.querySelector('ytd-app')!.setAttribute('miniplayer-is-active', '');
+    });
+    const w = fakeWindow();
+    press();
+    answer(w);
+    await vi.waitFor(() => expect(w.document.querySelector('#movie_player')).not.toBeNull(), { timeout: 3000 });
+    expect(clicks).toBe(2);
+  });
+
   describe('from the page', () => {
     let w: ReturnType<typeof fakeWindow>;
     const popped = () => w.document.querySelector('#movie_player') !== null;

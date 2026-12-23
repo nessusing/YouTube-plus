@@ -14,7 +14,7 @@ test('F-05-AC5 native mode: Add to queue in the miniplayer gives the native queu
   await expect(playButton(page).host).toHaveCount(0);
 });
 
-test('F-05-AC6 playlist mode, watching a video outside any list: Add shows the list beside it, this video on top, no reload', async ({ page, open, lists, setProfile }) => {
+test('F-05-AC6 playlist mode, watching a video outside any list: Add shows the list beside it, this video on top, no reload', { tag: '@smoke' }, async ({ page, open, lists, setProfile }) => {
   const id = await lists.create([VIDEOS.b, VIDEOS.c], 'attach-watch');
   await setProfile({ mode: 'playlist', listId: id, listName: 'x', removeWatched: true });
   await open(`/watch?v=${VIDEOS.a}`);

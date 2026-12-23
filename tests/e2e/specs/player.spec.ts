@@ -59,7 +59,7 @@ test.describe('miniplayer drag', () => {
   test.beforeEach(async ({ ctx }) => storageRemove(ctx, 'local', POS_KEY));
   test.afterEach(async ({ ctx }) => storageRemove(ctx, 'local', POS_KEY));
 
-  test('F-07-AC2 dragged to the middle: stays where dropped, keeps playing, position saved', async ({ page, open, ctx }) => {
+  test('F-07-AC2 dragged to the middle: stays where dropped, keeps playing, position saved', { tag: '@smoke' }, async ({ page, open, ctx }) => {
     await miniOn(page, open, VIDEOS.a);
     await page.evaluate(() => document.querySelector<HTMLVideoElement>('#movie_player video')!.play());
     const vp = await viewport(page);
@@ -185,7 +185,7 @@ test.describe('watch page', () => {
     await storageRemove(ctx, 'local', FLOAT_KEY);
   });
 
-  test('F-08-AC1 normal mode: scrolled down, the player floats bottom right left of "back to top"; back up, it returns', async ({ page, open, ctx }) => {
+  test('F-08-AC1 normal mode: scrolled down, the player floats bottom right left of "back to top"; back up, it returns', { tag: '@smoke' }, async ({ page, open, ctx }) => {
     await watch(page, open, ctx, '0');
     const inPage = await floatBox(page);
     await scrollTo(page, Math.round(inPage.height * 0.2));
@@ -323,7 +323,7 @@ test.describe('watch page', () => {
 
 // ---------- back to top ----------
 
-test('F-09-AC1 back to top: shows after scrolling, jumps to the top, hides again', async ({ page, open }) => {
+test('F-09-AC1 back to top: shows after scrolling, jumps to the top, hides again', { tag: '@smoke' }, async ({ page, open }) => {
   await open('/');
   await expect(page.locator('ytd-rich-item-renderer').first()).toBeVisible({ timeout: 30_000 });
   const btn = () => inClosedShadow(page, 'ytpp-back-to-top', 'button');

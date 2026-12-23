@@ -143,7 +143,7 @@ test('F-07-AC1 the native queue', async ({ page, open, setProfile }) => {
   await checkAll(page);
 });
 
-test('F-07-AC1 our list', async ({ page, open, lists, setProfile }) => {
+test('F-07-AC1 our list', { tag: '@smoke' }, async ({ page, open, lists, setProfile }) => {
   const id = await lists.create([VIDEOS.a, VIDEOS.b, VIDEOS.c], 'controls');
   await setProfile({ mode: 'playlist', listId: id, listName: 'x', removeWatched: true });
   await open(`/watch?v=${VIDEOS.a}&list=${id}`);

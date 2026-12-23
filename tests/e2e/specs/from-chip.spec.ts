@@ -112,7 +112,7 @@ test.describe('F-25 From <channel> chip', () => {
     }
   });
 
-  test('F-25-AC3 clicking it shows the channel\'s other videos as sidebar items, with the ⋮ menu; more load at the end; an item opens', async ({ page, open }) => {
+  test('F-25-AC3 clicking it shows the channel\'s other videos as sidebar items, with the ⋮ menu; more load at the end; an item opens', { tag: '@smoke' }, async ({ page, open }) => {
     await watch(page, open);
     const name = await author(page);
     await expect.poll(() => chipTexts(page)).toContain(`From ${name}`);

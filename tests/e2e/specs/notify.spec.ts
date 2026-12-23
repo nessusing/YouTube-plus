@@ -75,7 +75,7 @@ test('F-02-AC6 in fullscreen: above the control bar while it shows, back to the 
   }
 });
 
-test('F-02-AC1 F-02-AC5 Preview in the settings page: a notice in the YouTube tab used last, and only there', async ({ page, open, ctx }) => {
+test('F-02-AC1 F-02-AC5 Preview in the settings page: a notice in the YouTube tab used last, and only there', { tag: '@smoke' }, async ({ page, open, ctx }) => {
   await open(`/watch?v=${VIDEOS.a}`);
   await waitForVideo(page, VIDEOS.a);
   const other = await ctx.newPage();

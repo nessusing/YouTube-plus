@@ -146,7 +146,7 @@ test.describe('comment danmaku', () => {
     expect(await page.locator('.ytpp-dm-layer').count()).toBe(0);
   });
 
-  test('F-12-AC1 the button sits left of captions and switches danmaku off and on for every video', async ({ page, open, ctx }) => {
+  test('F-12-AC1 the button sits left of captions and switches danmaku off and on for every video', { tag: '@smoke' }, async ({ page, open, ctx }) => {
     await seed(ctx, VIDEOS.a, [{ id: 's', text: LONG, stamped: true }]);
     await setDanmaku(ctx, true);
     await openWatch(page, open, VIDEOS.a);
@@ -172,7 +172,7 @@ test.describe('comment danmaku', () => {
     await expectCard(page, 'everyone waits for');
   });
 
-  test('F-12-AC6 F-12-AC10 a timestamped card: at its moment, paging, paused, seeking back and into its end', async ({ page, open, ctx }) => {
+  test('F-12-AC6 F-12-AC10 a timestamped card: at its moment, paging, paused, seeking back and into its end', { tag: '@smoke' }, async ({ page, open, ctx }) => {
     await seed(ctx, VIDEOS.a, [{ id: 's', text: LONG, stamped: true }]);
     await setDanmaku(ctx, true);
     await openWatch(page, open, VIDEOS.a);

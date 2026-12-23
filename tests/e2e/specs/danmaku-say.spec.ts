@@ -90,7 +90,7 @@ test.describe('danmaku input', () => {
     await storageRemove(ctx, 'local', SENT);
   });
 
-  test('F-21-AC5 right after the danmaku button, only while danmaku is on; also in theater and fullscreen', async ({ page, open, ctx }) => {
+  test('F-21-AC5 right after the danmaku button, only while danmaku is on; also in theater and fullscreen', { tag: '@smoke' }, async ({ page, open, ctx }) => {
     await watch(page, open);
     await expect(page.locator(SAY)).toBeVisible();
     expect(await page.evaluate(() => document.querySelector('#movie_player .ytpp-dm-btn')!.nextElementSibling?.className)).toBe('ytpp-dm-say');
@@ -291,7 +291,7 @@ test.describe('danmaku input', () => {
     expect(sent).toHaveLength(1);
   });
 
-  test('F-21-AC3 shown at once, outlined as ours, and kept in the video’s cache', async ({ page, open, ctx }) => {
+  test('F-21-AC3 shown at once, outlined as ours, and kept in the video’s cache', { tag: '@smoke' }, async ({ page, open, ctx }) => {
     await fakeCreate(page);
     await watch(page, open);
     await pauseAt(page, 10);

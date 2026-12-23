@@ -50,7 +50,7 @@ async function pick(page: Page, more: Locator, item: 'Clear all' | 'Remove watch
 }
 
 test.describe('list page', () => {
-  test('F-06-AC1 F-06-AC2 Clear all: at the bottom of the official ⋮; everything goes at once, no confirm', async ({ page, open, lists }) => {
+  test('F-06-AC1 F-06-AC2 Clear all: at the bottom of the official ⋮; everything goes at once, no confirm', { tag: '@smoke' }, async ({ page, open, lists }) => {
     const id = await lists.create([VIDEOS.a, VIDEOS.b, VIDEOS.c, VIDEOS.d], 'clear');
     await openList(page, open, id, 4);
     await pick(page, headerMore(page), 'Clear all');
@@ -150,7 +150,7 @@ test.describe('drag out of the panel (F-06)', () => {
     return marked;
   }
 
-  test('F-06-AC4 F-06-AC5 dropped outside: the entry is removed, no notice; dropped inside: a plain reorder', async ({ page, open, lists, setProfile }) => {
+  test('F-06-AC4 F-06-AC5 dropped outside: the entry is removed, no notice; dropped inside: a plain reorder', { tag: '@smoke' }, async ({ page, open, lists, setProfile }) => {
     const id = await lists.create([VIDEOS.a, VIDEOS.b, VIDEOS.c], 'drag');
     await setProfile({ mode: 'playlist', listId: id, listName: 'x', removeWatched: true });
     await open(`/watch?v=${VIDEOS.a}&list=${id}`);

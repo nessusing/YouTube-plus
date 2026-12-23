@@ -31,7 +31,7 @@ test.afterEach(async ({ ctx }) => {
   for (const id of [VIDEOS.a, VIDEOS.zoo]) await storageRemove(ctx, 'local', CACHE(id));
 });
 
-test('F-03-AC1 F-03-AC2 an icon on every thumbnail, just above the duration, right edges lined up', async ({ page, open, lists }) => {
+test('F-03-AC1 F-03-AC2 an icon on every thumbnail, just above the duration, right edges lined up', { tag: '@smoke' }, async ({ page, open, lists }) => {
   const id = await lists.create([VIDEOS.a, VIDEOS.zoo], 'tldr-icons');
   await open(`/playlist?list=${id}`);
   for (const v of [VIDEOS.a, VIDEOS.zoo]) {

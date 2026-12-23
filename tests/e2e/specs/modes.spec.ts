@@ -18,7 +18,7 @@ async function queueLabel(page: import('@playwright/test').Page, items: import('
 }
 
 test.describe('native → playlist', () => {
-  test('F-05-AC8 F-05-AC7 ② single video in the miniplayer: relabelled at once, the button shows, Add attaches the list under it', async ({ page, open, lists, setProfile }) => {
+  test('F-05-AC8 F-05-AC7 ② single video in the miniplayer: relabelled at once, the button shows, Add attaches the list under it', { tag: '@smoke' }, async ({ page, open, lists, setProfile }) => {
     const id = await lists.create([VIDEOS.b, VIDEOS.c], 'mode-2');
     const p: QueueProfile = { mode: 'native', listId: id, listName: 'x', removeWatched: true };
     await setProfile(p);

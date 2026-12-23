@@ -77,7 +77,7 @@ test.describe('loop button', () => {
     expect(await page.locator('.ytpp-loop').count()).toBe(0);
   });
 
-  test('F-10-AC1 F-10-AC2 watch page: right of ▶, in line; it is the right-click Loop, both ways', async ({ page, open }) => {
+  test('F-10-AC1 F-10-AC2 watch page: right of ▶, in line; it is the right-click Loop, both ways', { tag: '@smoke' }, async ({ page, open }) => {
     await open(`/watch?v=${VIDEOS.a}`);
     await waitForVideo(page, VIDEOS.a);
     await expect(page.locator(BAR)).toHaveCount(1);

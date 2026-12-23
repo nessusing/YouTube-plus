@@ -19,7 +19,7 @@ async function openSettings(ctx: BrowserContext): Promise<Page> {
   return opts;
 }
 
-test('F-04-AC1 F-04-AC4 YouTube in Chinese (simplified or traditional) → extension in Chinese; any other language → English', async ({ ctx, page }) => {
+test('F-04-AC1 F-04-AC4 YouTube in Chinese (simplified or traditional) → extension in Chinese; any other language → English', { tag: '@smoke' }, async ({ ctx, page }) => {
   let opts: Page | undefined;
   try {
     await switchYouTube(ctx, page, 'zh-CN');

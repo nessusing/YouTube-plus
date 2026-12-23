@@ -138,7 +138,7 @@ test.describe('F-26 compact home page', () => {
     await expect.poll(margin).toBe(0);
   });
 
-  test('F-26-AC3 only the thumbnail and its length by default; title, channel, views and time, avatar each come back with their switch', async ({ page, open, ctx, account }) => {
+  test('F-26-AC3 only the thumbnail and its length by default; title, channel, views and time, avatar each come back with their switch', { tag: '@smoke' }, async ({ page, open, ctx, account }) => {
     void account;
     await setHome(ctx, true);
     await openHome(page, open);
@@ -332,7 +332,7 @@ test.describe('F-26 compact home page', () => {
     }, { timeout: 30_000 }).toBeGreaterThan(before);
   });
 
-  test('F-26-AC10 hovering plays YouTube\'s preview with its own controls, muted by default and with sound when turned on; moving away stops it', async ({ page, open, ctx, account }) => {
+  test('F-26-AC10 hovering plays YouTube\'s preview with its own controls, muted by default and with sound when turned on; moving away stops it', { tag: '@smoke' }, async ({ page, open, ctx, account }) => {
     void account;
     await setHome(ctx, true);
     await openHome(page, open);

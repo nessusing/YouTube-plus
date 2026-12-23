@@ -18,7 +18,7 @@ async function openSettings(ctx: BrowserContext, yt: Page): Promise<Page> {
 
 const listSelect = (opts: Page) => opts.locator('section:visible select.list-select');
 
-test('F-05-AC1 F-05-AC2 F-05-AC8 choose a playlist: saved for this identity, and the open tab switches at once', async ({ page, open, lists, ctx, account }) => {
+test('F-05-AC1 F-05-AC2 F-05-AC8 choose a playlist: saved for this identity, and the open tab switches at once', { tag: '@smoke' }, async ({ page, open, lists, ctx, account }) => {
   const id = await lists.create([VIDEOS.a, VIDEOS.b], 'pick');
   const title = (await lists.read(id)).title;
   await open(`/watch?v=${VIDEOS.c}`);
@@ -91,7 +91,7 @@ test('F-01-AC3 the settings page opens on General, whichever tab was open last (
   }
 });
 
-test('F-05-AC3 self-check: the page, the chosen list editable, the interception installed', async ({ page, open, lists, setProfile, ctx }) => {
+test('F-05-AC3 self-check: the page, the chosen list editable, the interception installed', { tag: '@smoke' }, async ({ page, open, lists, setProfile, ctx }) => {
   const id = await lists.create([VIDEOS.a], 'selfcheck');
   await setProfile({ mode: 'playlist', listId: id, listName: 'x', removeWatched: true });
   await open('/');

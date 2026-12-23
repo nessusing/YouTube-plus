@@ -4,7 +4,7 @@ import { VIDEOS } from '../support/env';
 import { addFromMenu, pickItem, related } from '../support/ui';
 import { panelRowsShown, playButton, player, seekToEnd, waitForVideo } from '../support/yt';
 
-test('F-05-AC10 F-05-AC11 watched to the end: the next entry plays, the watched one is removed', async ({ page, open, lists, setProfile }) => {
+test('F-05-AC10 F-05-AC11 watched to the end: the next entry plays, the watched one is removed', { tag: '@smoke' }, async ({ page, open, lists, setProfile }) => {
   const id = await lists.create([VIDEOS.zoo, VIDEOS.a, VIDEOS.b], 'ended');
   await setProfile({ mode: 'playlist', listId: id, listName: 'x', removeWatched: true });
   await open(`/watch?v=${VIDEOS.zoo}&list=${id}`);

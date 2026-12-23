@@ -55,7 +55,7 @@ test.describe('F-24 recommendations auto-scroll', () => {
     await setWatch(ctx, { autoScroll: true, scrollSpeed: 30 });
   });
 
-  test('F-24-AC1 the right column is a window-high box that scrolls on its own, chips pinned; the page still scrolls and F-08 still floats', async ({ page, open }) => {
+  test('F-24-AC1 the right column is a window-high box that scrolls on its own, chips pinned; the page still scrolls and F-08 still floats', { tag: '@smoke' }, async ({ page, open }) => {
     await watch(page, open);
     expect(await overflow(page)).toBe('auto');
     // No scrollbar of its own: it takes no width.
@@ -133,7 +133,7 @@ test.describe('F-24 recommendations auto-scroll', () => {
     await expect.poll(async () => ((await storageGet(ctx, 'sync', 'settings')) as { watch: { autoScroll: boolean } }).watch.autoScroll).toBe(false);
   });
 
-  test('F-24-AC3 stops while the mouse is over the column, the wheel still scrolls it, and it goes on from there', async ({ page, open }) => {
+  test('F-24-AC3 stops while the mouse is over the column, the wheel still scrolls it, and it goes on from there', { tag: '@smoke' }, async ({ page, open }) => {
     await watch(page, open);
     expect(await moved(page, 1500)).toBeGreaterThan(20);
     const box = (await page.locator('ytd-watch-flexy #secondary').boundingBox())!;

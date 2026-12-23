@@ -28,7 +28,7 @@ test('F-05-AC13 Remove from playlist in the side panel: count and panel follow',
   expect(await lists.videos(id)).toEqual([VIDEOS.a, VIDEOS.b, VIDEOS.d]);
 });
 
-test('F-05-AC13 Add while the list plays: count up at once, the panel shows it', async ({ page, open, lists, setProfile }) => {
+test('F-05-AC13 Add while the list plays: count up at once, the panel shows it', { tag: '@smoke' }, async ({ page, open, lists, setProfile }) => {
   const id = await lists.create([VIDEOS.a, VIDEOS.b], 'add-playing');
   await setProfile({ mode: 'playlist', listId: id, listName: 'x', removeWatched: true });
   await open(`/watch?v=${VIDEOS.a}&list=${id}`);

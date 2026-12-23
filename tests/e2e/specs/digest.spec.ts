@@ -32,7 +32,7 @@ test.afterEach(async ({ ctx, account }) => {
   await storageRemove(ctx, 'local', 'digest/queue');
 });
 
-test('F-27-AC2 F-27-AC3 F-27-AC4 a video\'s ⋮ menu adds it to the list, once; the top bar counts it; the page lists it with its title', async ({ page, open, ctx, account, lists }) => {
+test('F-27-AC2 F-27-AC3 F-27-AC4 a video\'s ⋮ menu adds it to the list, once; the top bar counts it; the page lists it with its title', { tag: '@smoke' }, async ({ page, open, ctx, account, lists }) => {
   const id = await lists.create([], 'digest');
   await useList(ctx, account.me.key, id);
   await open(`/watch?v=${VIDEOS.a}`);

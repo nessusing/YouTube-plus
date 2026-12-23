@@ -80,7 +80,7 @@ async function escClosesMini(page: Page): Promise<boolean> {
 test.describe('pop-out (F-11)', () => {
   test.afterEach(async ({ ctx }) => setPipShortcut(ctx, 'Shift+I'));
 
-  test('F-11-AC2 F-11-AC3 F-11-AC4 watch page → Shift+I → PiP: keys, buttons, back in', async ({ ctx, open }) => {
+  test('F-11-AC2 F-11-AC3 F-11-AC4 watch page → Shift+I → PiP: keys, buttons, back in', { tag: '@smoke' }, async ({ ctx, open }) => {
     const page = await open(`/watch?v=${VIDEOS.a}`);
     await expect.poll(async () => (await pipState(page)).t ?? 0, { timeout: 30_000 }).toBeGreaterThan(1);
     await page.locator('#movie_player').hover();

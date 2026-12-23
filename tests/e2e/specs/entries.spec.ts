@@ -38,7 +38,7 @@ for (const e of ENTRIES) {
   });
 }
 
-test('F-05-AC5 hover button on a thumbnail: adds to the list and says so', async ({ page, open, lists, setProfile }) => {
+test('F-05-AC5 F-17-AC3 hover button on a thumbnail: adds to the list and says so', async ({ page, open, lists, setProfile }) => {
   const id = await lists.create([VIDEOS.zoo], 'hover');
   await setProfile({ mode: 'playlist', listId: id, listName: 'x', removeWatched: true });
   await open('/@RickAstleyYT/videos');
@@ -51,6 +51,11 @@ test('F-05-AC5 hover button on a thumbnail: adds to the list and says so', async
   await hoverBtns.nth(1).click();
   await expect.poll(() => lastToast(page)).toMatch(/^Added to YouTube\+ e2e/);
   await expect.poll(() => lists.videos(id)).toEqual([VIDEOS.zoo, videoId]);
+  // F-17-AC3: caught, so no "could not add", not even for a second click on the same button.
+  await item.locator('a[href*="/watch?v="]').first().hover();
+  await hoverBtns.nth(1).click();
+  await page.waitForTimeout(4000);
+  expect(await lastToast(page)).not.toMatch(/Could not add to/);
 });
 
 test('F-05-AC7 F-01-AC9 hover button label says where it goes', async ({ page, open, lists, setProfile }) => {

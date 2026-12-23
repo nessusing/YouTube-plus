@@ -29,6 +29,8 @@ export async function startQueue(): Promise<void> {
   bridge.onAdd((ids) => void ctl.onAdd(ids));
   bridge.onNativeAdd(() => ctl.onNativeAdd());
   bridge.onWarn((msg) => log.warn(msg));
+  bridge.onTakeoverFailed((menu, command) => ctl.onTakeoverFailed(menu, command));
+  bridge.onChecked((missing, absent) => ctl.onChecked(missing, absent));
   bridge.onPlayer((e) => ctl.onPlayer(e));
   bridge.onEdited((e) => ctl.onEdited(e));
   bridge.onPanel((id, snap) => ctl.onPanel(id, snap));

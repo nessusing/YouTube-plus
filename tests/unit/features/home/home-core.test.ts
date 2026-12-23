@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, withDefaults, type HomeSettings } from '@/core/settings';
-import { autoPerRow, homeCss, perRowFor } from '@/features/home/home-core';
+import { autoPerRow, homeCss, perRowFor, rowOrder, type RowKind } from '@/features/home/home-core';
 
 const home = (h: Partial<HomeSettings> = {}): HomeSettings => ({ ...DEFAULT_SETTINGS.home, ...h });
 
@@ -124,5 +124,27 @@ describe('F-26 page style', () => {
     expect(homeCss(home({ hideChips: false }))).not.toContain('ytd-rich-grid-renderer > #header');
     expect(homeCss(home({ hideGuide: true }))).toContain('ytd-mini-guide-renderer');
     expect(homeCss(home({ hideGuide: false }))).not.toContain('ytd-mini-guide-renderer');
+  });
+});
+
+describe('F-26-AC9 the row before a section', () => {
+  const c = 'card', s = 'break', g = 'gone', t = 'tail';
+  const seen = (kinds: RowKind[], per: number) => {
+    const order = rowOrder(kinds, per);
+    return kinds.map((k, i) => ({ name: `${k[0]}${i}`, at: order[i]! })).sort((a, b) => a.at - b.at).map((x) => x.name);
+  };
+
+  it('F-26-AC9 is filled with videos from after it', () => {
+    expect(seen([c, c, c, s, c, c, c], 5)).toEqual(['c0', 'c1', 'c2', 'c4', 'c5', 'b3', 'c6']);
+  });
+
+  it('F-26-AC9 a full row stays as it is, and hidden items do not count', () => {
+    expect(seen([c, c, s, c], 2)).toEqual(['c0', 'c1', 'b2', 'c3']);
+    expect(seen([c, g, s, g, c], 2)).toEqual(['c0', 'g1', 'g3', 'c4', 'b2']);
+  });
+
+  it('F-26-AC9 sections wait in turn; "load more" stays last', () => {
+    expect(seen([c, s, s, c, c, t], 2)).toEqual(['c0', 'c3', 'b1', 'b2', 'c4', 't5']);
+    expect(seen([c, s, t], 4)).toEqual(['c0', 'b1', 't2']);
   });
 });

@@ -76,3 +76,24 @@ describe('home layout', () => {
     expect(card().hasAttribute(HOME_HOVER_ATTR)).toBe(false);
   });
 });
+
+describe('rows before a section', () => {
+  const tag = (n: string) => document.createElement(n);
+  const frame = () => new Promise((r) => setTimeout(r, 50));
+  const orders = () => [...document.querySelectorAll<HTMLElement>('#contents > *')].map((c) => c.style.order);
+
+  it('F-26-AC9 videos are pulled up in front of a section, newly loaded ones too, and put back when off', async () => {
+    const contents = tag('div');
+    contents.id = 'contents';
+    contents.append(tag('ytd-rich-item-renderer'), tag('ytd-rich-section-renderer'), tag('ytd-rich-item-renderer'), tag('ytd-continuation-item-renderer'));
+    document.querySelector('ytd-rich-grid-renderer')!.replaceChildren(contents);
+    layout.apply({ ...s, perRow: 3 });
+    await frame();
+    expect(orders()).toEqual(['0', '2', '1', '3']);
+    contents.lastElementChild!.before(tag('ytd-rich-item-renderer'));
+    await frame();
+    expect(orders()).toEqual(['0', '3', '1', '2', '4']);
+    layout.apply(undefined);
+    expect(orders()).toEqual(['', '', '', '', '']);
+  });
+});

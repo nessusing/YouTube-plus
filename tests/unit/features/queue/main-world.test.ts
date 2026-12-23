@@ -216,3 +216,69 @@ describe('calls from the isolated side', () => {
     await expect(rpc('nope')).rejects.toThrow('unknown method nope');
   });
 });
+
+describe('the takeover stopped working', () => {
+  const popup = () => document.querySelector('ytd-popup-container') ?? document.body.appendChild(document.createElement('ytd-popup-container'));
+  /** An old-style menu item for Add to queue, relabelled by us. */
+  async function menuItem() {
+    const el = document.createElement('ytd-menu-service-item-renderer');
+    Object.assign(el, { data: { icon: { iconType: 'ADD_TO_QUEUE_TAIL' }, serviceEndpoint: { signal: 'CHANGED' } } });
+    el.append(document.createElement('yt-formatted-string'));
+    popup().replaceChildren(el);
+    await take();
+    return el;
+  }
+  /** Click, then let the three seconds pass. */
+  async function clickAndWait(el: Element, meanwhile: () => void = () => {}) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    meanwhile();
+    await vi.advanceTimersByTimeAsync(3100);
+    vi.useRealTimers();
+    await tick();
+  }
+
+  it('F-17-AC1 a relabelled item was clicked and no Add to queue came: reported, with the menu and its command', async () => {
+    await clickAndWait(await menuItem());
+    expect(events('takeoverFailed')).toMatchObject([{ menu: 'menu', command: expect.stringContaining('CHANGED') }]);
+  });
+
+  it('F-17-AC1 an Add to queue with no video in it is reported at once', async () => {
+    await clickAndWait(await menuItem(), () => queueAction({ listType: ADD.listType }));
+    expect(events('takeoverFailed')).toHaveLength(1);
+  });
+
+  it('F-17-AC3 the action came: nothing to report', async () => {
+    await clickAndWait(await menuItem(), () => queueAction(ADD));
+    expect(events('takeoverFailed')).toHaveLength(0);
+  });
+
+  it('F-17-AC3 an item that is not ours, or ours once we stop taking over, is not watched', async () => {
+    const el = await menuItem();
+    await take('native');
+    await clickAndWait(el);
+    await clickAndWait(popup());
+    expect(events('takeoverFailed')).toHaveLength(0);
+  });
+
+  it('F-17-AC3 the thumbnail button under the miniplayer with YouTube\'s own queue on goes there by design', async () => {
+    const vm = document.body.appendChild(document.createElement('toggle-button-view-model'));
+    Object.assign(vm, { data: { defaultButtonViewModel: { buttonViewModel: { iconName: 'ADD_TO_QUEUE_TAIL' } } } });
+    const btn = vm.appendChild(document.createElement('button'));
+    await take();
+    btn.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    const app = document.querySelector('ytd-app')!;
+    app.setAttribute('miniplayer-is-active', '');
+    Object.assign(playing, { playlistId: 'TLPQabc' });
+    await clickAndWait(btn);
+    expect(events('takeoverFailed')).toHaveLength(0);
+    app.removeAttribute('miniplayer-is-active');
+    await clickAndWait(btn);
+    expect(events('takeoverFailed')).toMatchObject([{ menu: 'thumbnail button' }]);
+    btn.setAttribute('aria-pressed', 'true');
+    sent.length = 0;
+    await clickAndWait(btn);
+    expect(events('takeoverFailed')).toHaveLength(0);
+    vm.remove();
+  });
+});

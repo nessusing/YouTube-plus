@@ -321,6 +321,10 @@ test.describe('F-26 compact home page', () => {
     const grid = await box(page.locator(`${HOME} ytd-rich-grid-renderer > #contents`));
     const sec = await box(sections.first());
     expect(sec.width).toBeGreaterThan(grid.width * 0.95); // a row of its own
+    // The rows above it are full (D-048).
+    const perRow = await firstRow(page);
+    await expect.poll(() => sections.first().evaluate((s) => [...s.parentElement!.children].filter((c) => c.localName === 'ytd-rich-item-renderer'
+      && c.getBoundingClientRect().width > 0 && c.getBoundingClientRect().top < s.getBoundingClientRect().top).length).then((n) => n % perRow)).toBe(0);
     const before = await items(page).count();
     await expect.poll(async () => {
       await page.mouse.wheel(0, 3000);

@@ -37,6 +37,44 @@ export function perRowFor(s: HomeSettings, width: number): number {
   return s.perRow > 0 ? s.perRow : autoPerRow(width);
 }
 
+/** A grid child: a video, a full-width block, "load more", or not shown. */
+export type RowKind = 'card' | 'break' | 'tail' | 'gone';
+
+/** CSS order for children not placed yet (just loaded): after the placed ones. */
+const UNPLACED = 1_000_000;
+
+/**
+ * F-26-AC9: each child's CSS order, so that a full-width block waits until the
+ * row before it is full. Nothing moves in the page itself.
+ */
+export function rowOrder(kinds: RowKind[], perRow: number): number[] {
+  const order = new Array<number>(kinds.length).fill(0);
+  let next = 0;
+  let inRow = 0;
+  let waiting: number[] = [];
+  const place = (i: number) => { order[i] = next++; };
+  const flush = () => {
+    waiting.forEach(place);
+    waiting = [];
+    inRow = 0;
+  };
+  kinds.forEach((kind, i) => {
+    if (kind === 'break') {
+      waiting.push(i);
+      if (!inRow) flush();
+    } else if (kind === 'tail') {
+      flush();
+      place(i);
+    } else {
+      place(i);
+      if (kind === 'card') inRow = (inRow + 1) % perRow;
+      if (!inRow && waiting.length) flush();
+    }
+  });
+  flush();
+  return order;
+}
+
 /** Space the title overlay leaves on the right: YouTube's mute / captions buttons, then ⋮ (D-042). */
 const PREVIEW_BUTTONS_PX = 56;
 const MENU_PX = 40;
@@ -61,6 +99,7 @@ export function homeCss(s: HomeSettings): string {
   margin-right: ${g / 2}px !important;
   padding-top: ${rg}px !important;
 }`);
+  out.push(`${GRID} > #contents > * { order: ${UNPLACED}; }`);
   out.push(`${ITEM}[rendered-from-rich-grid] { width: calc(100% / var(${PER_ROW_VAR}, 4) - ${g}px) !important; min-width: 0 !important; max-width: none !important; margin-bottom: ${rg}px !important; }`);
   // YouTube's grey hover box spills 12 px around the card: it would cover the neighbours.
   out.push(`${ITEM} yt-lockup-view-model yt-touch-feedback-shape { display: none !important; }`);

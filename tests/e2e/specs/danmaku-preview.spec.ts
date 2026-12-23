@@ -29,7 +29,7 @@ test('F-19-AC3 the preview\'s sample card shows a round, loaded avatar before th
   const page = await ctx.newPage();
   try {
     await page.goto(`chrome-extension://${extId}/options.html`);
-    await page.getByRole('tab').nth(4).click(); // Comment danmaku
+    await page.getByRole('tab', { name: 'Danmaku' }).click();
     const avatar = () => page.evaluate(() => {
       const root = [...document.querySelectorAll<HTMLElement>('.dm-preview > div')].map((d) => d.shadowRoot).find((r) => r?.querySelector('.card'));
       const card = root?.querySelector<HTMLElement>('.card:not(.measure)');
@@ -85,7 +85,7 @@ async function openTab(style: 'card' | 'fly', display: Record<string, unknown> =
   const page = await ctx.newPage();
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`chrome-extension://${extId}/options.html`);
-  await page.getByRole('tab').nth(4).click();
+  await page.getByRole('tab', { name: 'Danmaku' }).click();
   return page;
 }
 
@@ -143,7 +143,7 @@ test.describe('the preview with a cached video', () => {
     try {
       const before = (await flow(page)).placed;
       await expect(page.locator('.dm-delta')).toHaveText('');
-      await setField(page, 'Cards at once, at most', 4);
+      await setField(page, 'Cards: how many at once', 4);
       await expect.poll(async () => (await flow(page)).placed).toBeGreaterThan(before);
       const after = (await flow(page)).placed;
       await expect(page.locator('.dm-delta')).toHaveText(`+${after - before} since before the last change`);
@@ -159,7 +159,7 @@ test.describe('the preview with a cached video', () => {
       // A group's "restore defaults" leaves the rows alone.
       const display = page.locator('.group', { has: page.getByRole('heading', { name: 'Display', exact: true }) });
       await display.getByRole('button', { name: 'Restore defaults' }).click();
-      await expect(field(page, 'Cards at once, at most')).toHaveValue('4');
+      await expect(field(page, 'Cards: how many at once')).toHaveValue('4');
     } finally {
       await page.close();
     }

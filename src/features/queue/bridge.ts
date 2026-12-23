@@ -13,6 +13,10 @@ export type ToIso =
   | { tag: typeof TAG; dir: 'toIso'; event: 'add'; videoIds: string[] }
   | { tag: typeof TAG; dir: 'toIso'; event: 'nativeAdd' }
   | { tag: typeof TAG; dir: 'toIso'; event: 'warn'; msg: string }
+  /** A relabelled Add to queue was clicked and we caught no such action (F-17-AC1). */
+  | { tag: typeof TAG; dir: 'toIso'; event: 'takeoverFailed'; menu: string; command: string }
+  /** The look at what the takeover relies on (F-17-AC4). */
+  | { tag: typeof TAG; dir: 'toIso'; event: 'checked'; missing: string[]; absent: string[] }
   | { tag: typeof TAG; dir: 'toIso'; event: 'player'; payload: PlayerEvent }
   /** A successful edit_playlist, by the page or by us (F-05-AC13). */
   | { tag: typeof TAG; dir: 'toIso'; event: 'edited'; edit: ListEdit }

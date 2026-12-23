@@ -4,7 +4,7 @@
 
 import { injectStyle } from '@/core/dom';
 import type { HomeSettings } from '@/core/settings';
-import { HOME_ATTR, HOME_GUIDE_ATTR, HOME_SOUND_ATTR, HOME_HOVER_ATTR, HOME_SHOWN, homeCss, HOVER_TAG, PER_ROW_VAR, perRowFor } from './home-core';
+import { HOME_ATTR, HOME_GUIDE_ATTR, HOME_SOUND_ATTR, HOME_HOVER_ATTR, HOME_SHOWN, homeCss, HOVER_TAG, PER_ROW_VAR, perRowFor, rowOrder, type RowKind } from './home-core';
 
 const STYLE_ID = 'ytpp-home';
 const GRID = `${HOME_SHOWN} ytd-rich-grid-renderer`;
@@ -86,11 +86,41 @@ export function homeLayout(): HomeLayout {
   const html = document.documentElement;
   const overlay = hoverOverlay();
 
+  let perRow = 0;
+  /** F-26-AC9, see rowOrder. */
+  function fillRows(): void {
+    const cells = [...(grid?.querySelector(':scope > #contents')?.children ?? [])] as HTMLElement[];
+    const kinds = cells.map((c): RowKind => {
+      if (getComputedStyle(c).display === 'none') return 'gone';
+      if (c.localName === ITEM) return 'card';
+      return c.localName === 'ytd-continuation-item-renderer' ? 'tail' : 'break';
+    });
+    rowOrder(kinds, perRow).forEach((n, i) => {
+      if (cells[i]!.style.order !== String(n)) cells[i]!.style.order = String(n);
+    });
+  }
+  let fillQueued = false;
+  const fillSoon = () => {
+    if (fillQueued) return;
+    fillQueued = true;
+    requestAnimationFrame(() => {
+      fillQueued = false;
+      if (cur) fillRows();
+    });
+  };
+  const cellObs = new MutationObserver(fillSoon);
+  const unfill = () => {
+    cellObs.disconnect();
+    for (const c of grid?.querySelector(':scope > #contents')?.children ?? []) (c as HTMLElement).style.removeProperty('order');
+  };
+
   const sizeObs = new ResizeObserver(() => syncPerRow());
   function syncPerRow(): void {
     if (!cur) return;
     const w = grid?.clientWidth ?? 0;
-    html.style.setProperty(PER_ROW_VAR, String(perRowFor(cur, w ? w - cur.gap : innerWidth)));
+    perRow = perRowFor(cur, w ? w - cur.gap : innerWidth);
+    html.style.setProperty(PER_ROW_VAR, String(perRow));
+    fillSoon();
   }
   // The grid comes and goes with navigation; watch the one on screen. The
   // whole document is watched only until it shows up (F-01-AC10); a page
@@ -100,8 +130,11 @@ export function homeLayout(): HomeLayout {
     const g = document.querySelector(GRID);
     if (g !== grid) {
       if (grid) sizeObs.unobserve(grid);
+      cellObs.disconnect();
       grid = g;
       if (grid) sizeObs.observe(grid);
+      const contents = grid?.querySelector(':scope > #contents');
+      if (contents) cellObs.observe(contents, { childList: true });
       syncPerRow();
     }
     const want = !!cur && location.pathname === '/' && !grid?.isConnected;
@@ -155,6 +188,7 @@ export function homeLayout(): HomeLayout {
         domObs.disconnect();
         watching = false;
         sizeObs.disconnect();
+        unfill();
         grid = null;
         hover(null);
         overlay.el.remove();

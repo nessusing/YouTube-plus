@@ -860,9 +860,17 @@ const OWN_KEYS: Partial<Record<keyof DanmakuParams, string[]>> = { display: ['ca
 const layoutRow = (fd: Field) => row(t(`opt.dm.${fd.g}.${fd.k}` as MsgKey), inline(paramInput(fd).input, el('span', { className: 'muted', textContent: t(fd.unit!) })));
 const rateRow = layoutRow(f('local', 'maxPerMinute', 0, 600, 1, 'opt.dm.u.perMin'));
 rateRow.querySelector('.row-body')!.append(hint(t('opt.dm.rateHint')));
+const cardRowsRow = layoutRow(f('display', 'cardRows', 1, 10, 1, 'opt.dm.u.cards'));
+const flyRowsRow = layoutRow(f('display', 'flyRows', 1, 20, 1, 'opt.dm.u.lanes'));
+const syncRowCounts = () => {
+  cardRowsRow.hidden = settings.danmaku.style !== 'card';
+  flyRowsRow.hidden = settings.danmaku.style !== 'fly';
+};
+syncRowCounts();
+onChange.push(syncRowCounts);
 group(dmTab, t('opt.dm.layout'), t('opt.dm.layoutHint'),
-  layoutRow(f('display', 'cardRows', 1, 10, 1, 'opt.dm.u.cards')),
-  layoutRow(f('display', 'flyRows', 1, 20, 1, 'opt.dm.u.lanes')),
+  cardRowsRow,
+  flyRowsRow,
   layoutRow(f('display', 'longLines', 0, 30, 1, LINES)),
   row(t('opt.dm.long'),
     radios('dm-long', LONG_MODES.map((v) => [v, t(`opt.dm.long.${v}`)] as [typeof v, string]),

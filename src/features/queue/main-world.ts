@@ -32,6 +32,8 @@ function installTakeover(): void {
     try {
       const p = parseQueueAction((e as CustomEvent).detail);
       if (p.kind === 'other') return;
+      if (p.kind === 'queue') settle();
+      else awaited?.fail();
       if (p.kind === 'malformed') {
         // Better native than an Add to queue that does nothing (F-05-AC15).
         if (state.decision === 'take') post({ event: 'warn', msg: 'Add to queue had an unexpected shape; left it to YouTube' } as ToIso);
@@ -213,6 +215,91 @@ function installRelabel(): void {
   document.addEventListener('pointerup', later, true);
   document.addEventListener('keyup', (e) => (e.key === 'Enter' || e.key === ' ') && later(), true);
   document.addEventListener('mouseover', onHover, true);
+}
+
+// ---------- has the takeover stopped working? (F-17) ----------
+
+/** How long after the click the Add to queue action may take (F-17-AC1). */
+const ACTION_WAIT_MS = 3000;
+const COMMAND_CHARS = 2000;
+
+/** The click we are waiting to hear an action for. */
+let awaited: { fail(): void; timer: ReturnType<typeof setTimeout> } | undefined;
+
+function settle(): void {
+  if (awaited) clearTimeout(awaited.timer);
+  awaited = undefined;
+}
+
+/** What of ours was clicked, with what YouTube would run for it; undefined: not our business. */
+function ours(path: EventTarget[]): { menu: string; command: () => unknown } | undefined {
+  for (const n of path) {
+    if (!(n instanceof Element)) continue;
+    const el = n as AnyEl;
+    if (n.localName === 'yt-list-item-view-model') {
+      const span = n.querySelector('span.ytListItemViewModelTitle');
+      if (!span || !newMenu.has(span)) return undefined;
+      return { menu: 'sheet', command: () => sheetItems(n)?.find((x) => titleOf(x) === newMenu.get(span)?.orig) };
+    }
+    if (n.localName === 'ytd-menu-service-item-renderer') return oldMenu.has(el) ? { menu: 'menu', command: () => el.data } : undefined;
+    const button = n.localName === 'button' ? hoverLabels.has(n as HTMLElement) && n.getAttribute('aria-pressed') !== 'true' : false;
+    const renderer = n.localName === 'ytd-thumbnail-overlay-toggle-button-renderer' && tips.has(n) && !(el.data as { isToggled?: boolean } | undefined)?.isToggled;
+    if (button || renderer) {
+      // F-05-AC5: under the miniplayer with YouTube's queue on, the thumbnail goes straight there.
+      if (app().hasAttribute('miniplayer-is-active') && playingList(player())?.startsWith('TLPQ')) return undefined;
+      return { menu: 'thumbnail button', command: () => ((n.closest('toggle-button-view-model') ?? n) as AnyEl).data };
+    }
+  }
+  return undefined;
+}
+
+function watchClick(e: Event): void {
+  try {
+    if (state.decision !== 'take') return;
+    const hit = ours(e.composedPath());
+    if (!hit) return;
+    settle();
+    // Read now: the menu is closed and reused right after.
+    let command = '';
+    try {
+      command = (JSON.stringify(hit.command()) ?? '').slice(0, COMMAND_CHARS);
+    } catch {
+      // the menu kind still says something
+    }
+    const fail = () => {
+      settle();
+      post({ event: 'takeoverFailed', menu: hit.menu, command } as ToIso);
+    };
+    awaited = { fail, timer: setTimeout(fail, ACTION_WAIT_MS) };
+  } catch {
+    // never break the page
+  }
+}
+
+/** What the takeover and playing on rely on (F-17-AC4), by where it lives. */
+const RELIED_ON: Record<string, { find: () => Element | null; methods: string[] }> = {
+  'yt-playlist-manager': { find: () => document.querySelector('yt-playlist-manager'), methods: ['getPlaylistData', 'setAutoplayRenderer', 'setPlaylistData', 'setPlayerPlaybackControlData'] },
+  '#movie_player': { find: () => player(), methods: ['getPlaylist', 'playVideoAt', 'getPlaylistId'] },
+};
+const CHECK_EVERY_MS = 1000;
+const CHECK_TRIES = 30;
+let checked = false;
+
+/** F-17-AC5: once per tab, waiting for what appears after the page. */
+function checkPage(): void {
+  if (checked) return;
+  checked = true;
+  let tries = 0;
+  const look = () => {
+    const found = Object.entries(RELIED_ON).map(([name, x]) => ({ name, el: x.find() as AnyEl | null, methods: x.methods }));
+    if (found.some((f) => !f.el) && ++tries < CHECK_TRIES) return void setTimeout(look, CHECK_EVERY_MS);
+    post({
+      event: 'checked',
+      missing: found.flatMap((f) => (f.el ? f.methods.filter((m) => typeof f.el![m] !== 'function').map((m) => `${f.name}.${m}`) : [])),
+      absent: found.filter((f) => !f.el).map((f) => f.name),
+    } as ToIso);
+  };
+  look();
 }
 
 // ---------- PlayerWatch (F-05) ----------
@@ -624,6 +711,7 @@ const methods: Record<string, (...args: never[]) => unknown> = {
   setTakeover: (s: TakeoverState) => {
     state = s;
     relabel();
+    if (s.decision === 'take') checkPage();
   },
   setMenu,
   armRemoval,
@@ -651,6 +739,7 @@ export function startMainWorld(): void {
   installEditWatch();
   installPanelWatch();
   installRelabel();
+  window.addEventListener('click', watchClick, true);
   installPlayerWatch();
   installPageMenus({ takeover: () => state, post, dropFromPanel });
   window.addEventListener('message', async (e) => {

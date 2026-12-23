@@ -41,6 +41,8 @@ export interface Bridge {
   onAdd(cb: (videoIds: string[]) => void): void;
   onNativeAdd(cb: () => void): void;
   onWarn(cb: (msg: string) => void): void;
+  onTakeoverFailed(cb: (menu: string, command: string) => void): void;
+  onChecked(cb: (missing: string[], absent: string[]) => void): void;
   onPlayer(cb: (e: PlayerEvent) => void): void;
   onEdited(cb: (e: ListEdit) => void): void;
   onPanel(cb: (playlistId: string, snap: ListSnapshot) => void): void;
@@ -55,6 +57,8 @@ export function connect(timeoutMs = 20000): Bridge {
   const addCbs: ((videoIds: string[]) => void)[] = [];
   const nativeCbs: (() => void)[] = [];
   const warnCbs: ((msg: string) => void)[] = [];
+  const failedCbs: ((menu: string, command: string) => void)[] = [];
+  const checkedCbs: ((missing: string[], absent: string[]) => void)[] = [];
   const playerCbs: ((e: PlayerEvent) => void)[] = [];
   const editCbs: ((e: ListEdit) => void)[] = [];
   const panelCbs: ((playlistId: string, snap: ListSnapshot) => void)[] = [];
@@ -70,6 +74,8 @@ export function connect(timeoutMs = 20000): Bridge {
       if (d.event === 'add') addCbs.forEach((cb) => cb(d.videoIds));
       else if (d.event === 'nativeAdd') nativeCbs.forEach((cb) => cb());
       else if (d.event === 'warn') warnCbs.forEach((cb) => cb(d.msg));
+      else if (d.event === 'takeoverFailed') failedCbs.forEach((cb) => cb(d.menu, d.command));
+      else if (d.event === 'checked') checkedCbs.forEach((cb) => cb(d.missing, d.absent));
       else if (d.event === 'player') playerCbs.forEach((cb) => cb(d.payload));
       else if (d.event === 'edited') editCbs.forEach((cb) => cb(d.edit));
       else if (d.event === 'panel') panelCbs.forEach((cb) => cb(d.playlistId, d.snap));
@@ -105,6 +111,8 @@ export function connect(timeoutMs = 20000): Bridge {
     onAdd: (cb) => addCbs.push(cb),
     onNativeAdd: (cb) => nativeCbs.push(cb),
     onWarn: (cb) => warnCbs.push(cb),
+    onTakeoverFailed: (cb) => failedCbs.push(cb),
+    onChecked: (cb) => checkedCbs.push(cb),
     onPlayer: (cb) => playerCbs.push(cb),
     onEdited: (cb) => editCbs.push(cb),
     onPanel: (cb) => panelCbs.push(cb),

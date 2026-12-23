@@ -207,3 +207,18 @@ describe('storage usage', () => {
     expect(count).toHaveBeenCalled();
   });
 });
+
+describe('danmaku row settings', () => {
+  const rowOf = (key: MsgKey) => byText(document, '.row-label', t(key)).closest<HTMLElement>('.row')!;
+  const pick = async (style: string) => {
+    await change($<HTMLInputElement>(`input[name="dm-style"][value="${style}"]`), true);
+  };
+
+  it('F-12-AC16 only the row count the chosen style uses is shown', async () => {
+    for (const [style, card, fly] of [['card', false, true], ['fly', true, false], ['panel', true, true]] as const) {
+      await pick(style);
+      expect([rowOf('opt.dm.display.cardRows').hidden, rowOf('opt.dm.display.flyRows').hidden]).toEqual([card, fly]);
+    }
+    await pick('card');
+  });
+});

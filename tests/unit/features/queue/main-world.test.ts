@@ -243,8 +243,39 @@ describe('the takeover stopped working', () => {
     expect(events('takeoverFailed')).toMatchObject([{ menu: 'menu', command: expect.stringContaining('CHANGED') }]);
   });
 
-  it('F-17-AC1 an Add to queue with no video in it is reported at once', async () => {
-    await clickAndWait(await menuItem(), () => queueAction({ listType: ADD.listType }));
+  it('F-17-AC1 a new-style menu item: the same, with its command', async () => {
+    popup().innerHTML = '<yt-sheet-view-model><yt-list-item-view-model><button role="menuitem"><span class="ytListItemViewModelTitle">Add to queue</span></button></yt-list-item-view-model></yt-sheet-view-model>';
+    const entry = { listItemViewModel: { title: { content: 'Add to queue' }, leadingImage: { sources: [{ clientResource: { imageName: 'ADD_TO_QUEUE_TAIL' } }] }, rendererContext: { signal: 'CHANGED' } } };
+    Object.assign(document.querySelector('yt-sheet-view-model')!, { componentProps: { data: { listItems: [entry] } } });
+    await take();
+    const button = document.querySelector('yt-list-item-view-model button')!;
+    expect(button.textContent).not.toBe('Add to queue');
+    await clickAndWait(button);
+    expect(events('takeoverFailed')).toMatchObject([{ menu: 'sheet', command: expect.stringContaining('CHANGED') }]);
+  });
+
+  it('F-17-AC1 an old-style thumbnail button: the same, unless it has been added already', async () => {
+    const el = document.body.appendChild(document.createElement('ytd-thumbnail-overlay-toggle-button-renderer'));
+    const data = { untoggledIcon: { iconType: 'ADD_TO_QUEUE_TAIL' }, untoggledTooltip: 'Add to queue', isToggled: false };
+    Object.assign(el, { data });
+    await take();
+    el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    await clickAndWait(el);
+    expect(events('takeoverFailed')).toMatchObject([{ menu: 'thumbnail button' }]);
+    Object.assign(el, { data: { ...data, isToggled: true } });
+    await clickAndWait(el);
+    expect(events('takeoverFailed')).toHaveLength(1);
+    el.remove();
+  });
+
+  it('F-17-AC1 an Add to queue with no video in it is reported at once, and once', async () => {
+    const empty = () => queueAction({ listType: ADD.listType });
+    (await menuItem()).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    empty();
+    await tick(); // well under the three seconds
+    expect(events('takeoverFailed')).toHaveLength(1);
+    sent.length = 0;
+    await clickAndWait(await menuItem(), empty);
     expect(events('takeoverFailed')).toHaveLength(1);
   });
 

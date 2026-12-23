@@ -4,7 +4,17 @@
 
 export type Priority = 0 | 1 | 2; // 2 clicked > 1 visible > 0 on the page
 
-export interface Job { videoId: string; title: string; priority: Priority; manual: boolean; added: number }
+export interface Job {
+  videoId: string;
+  title: string;
+  priority: Priority;
+  manual: boolean;
+  added: number;
+  /** Its batch came to nothing: never batched again (F-03-AC15). */
+  alone?: boolean;
+  /** Stopped once by a missing sign-in (F-03-AC10). */
+  auth?: boolean;
+}
 
 export interface Limits { perHour: number; perDay: number; prefetch: boolean }
 
@@ -77,13 +87,15 @@ export function pick(jobs: Job[], o: { counters: Counters; limits: Limits; break
  * Up to `size` jobs for one request (F-03 batching): the job pick() chooses,
  * then more in pick order. Manual jobs may always join; prefetch jobs only
  * when prefetch is allowed right now (the batch is one request against the caps).
+ * A job marked `alone` goes by itself.
  */
 export function pickBatch(jobs: Job[], o: Parameters<typeof pick>[1], size: number): Job[] {
   const first = pick(jobs, o);
   if (!first) return [];
+  if (first.alone) return [first];
   const prefetchOk = o.limits.prefetch && o.foreground && underCaps(o.counters, o.limits);
   const rest = [...jobs]
-    .filter((j) => j !== first && (j.manual || prefetchOk))
+    .filter((j) => j !== first && !j.alone && (j.manual || prefetchOk))
     .sort((a, b) => b.priority - a.priority || Number(b.manual) - Number(a.manual) || a.added - b.added);
   return [first, ...rest].slice(0, Math.max(1, size));
 }

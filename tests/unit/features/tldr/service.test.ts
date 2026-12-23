@@ -28,7 +28,7 @@ function service() {
   const summarize = vi.spyOn(svc.provider, 'summarizeMany').mockResolvedValue(new Map());
   const tab = port();
   svc.attach(tab.p as never);
-  return { svc, tab, summarize };
+  return { svc, tab, summarize, s };
 }
 
 const want = (id: string) => ({ type: 'want', items: [{ videoId: id, title: 'x', visible: true }] });
@@ -92,6 +92,8 @@ describe('TL;DR service', () => {
     expect(tokens.mock.calls.length).toBe(calls);
     await vi.advanceTimersByTimeAsync(60 * 1000 + 10);
     expect(tokens.mock.calls.length).toBe(calls + 1);
+    await vi.advanceTimersByTimeAsync(20 * 60 * 1000 + 10);
+    expect(tokens.mock.calls.length).toBe(calls + 3);
   });
 
   it('F-03-AC10 a danmaku request hits the quota: the waiting icons say "paused" too', async () => {
@@ -105,16 +107,161 @@ describe('TL;DR service', () => {
     await vi.waitFor(() => expect(tab.last('aaaaaaaaaaa')).toBe('paused'));
   });
 
+  const ID = 'aaaaaaaaaaa';
+  const click = (id = ID) => ({ type: 'click', item: { videoId: id, title: 'x' } });
+  const result = (r: object, ...ids: string[]) => new Map((ids.length ? ids : [ID]).map((id) => [id, r])) as never;
+  const stopped = (code: string) => result({ kind: 'error', error: { code } });
+  const DONE = { kind: 'unreadable', reason: 'r' };
+  const later = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+  const MIN = 60 * 1000;
+  const clock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+
   it('F-03-AC10 a clicked video stopped by a block runs by itself afterwards', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    clock();
     const { tab, summarize } = service();
-    const fail = new Map([['aaaaaaaaaaa', { kind: 'error' as const, error: { code: 'blocked' as const } }]]);
-    summarize.mockResolvedValueOnce(fail).mockResolvedValue(new Map([['aaaaaaaaaaa', { kind: 'unreadable' as const, reason: 'r' }]]));
-    tab.send({ type: 'click', item: { videoId: 'aaaaaaaaaaa', title: 'x' } });
-    await vi.advanceTimersByTimeAsync(10);
-    expect(tab.last('aaaaaaaaaaa')).toBe('paused');
-    await vi.advanceTimersByTimeAsync(31 * 60 * 1000);
+    summarize.mockResolvedValueOnce(stopped('blocked')).mockResolvedValue(result(DONE));
+    tab.send(click());
+    await later(10);
+    expect(tab.last(ID)).toBe('paused');
+    await later(31 * MIN);
     expect(summarize).toHaveBeenCalledTimes(2);
-    expect(tab.last('aaaaaaaaaaa')).toBe('unreadable');
+    expect(tab.last(ID)).toBe('unreadable');
+  });
+
+  it('F-03-AC10 stopped by the quota: runs by itself once resumed', async () => {
+    clock();
+    const { svc, tab, summarize } = service();
+    summarize.mockResolvedValueOnce(stopped('quota')).mockResolvedValue(result(DONE));
+    tab.send(click());
+    await later(60 * MIN);
+    expect(summarize).toHaveBeenCalledTimes(1);
+    await svc.resume();
+    await later(10);
+    expect(tab.last(ID)).toBe('unreadable');
+  });
+
+  it('F-03-AC10 stopped by a missing sign-in: runs by itself once signed in', async () => {
+    clock();
+    const { svc, tab, summarize } = service();
+    vi.spyOn(svc.client, 'tokens').mockResolvedValue({ at: 'a', bl: 'b', sid: 's' });
+    summarize.mockResolvedValueOnce(stopped('auth')).mockResolvedValue(result(DONE));
+    tab.send(click());
+    await later(10);
+    expect(tab.last(ID)).toBe('signin');
+    svc.onGeminiPage();
+    await later(10);
+    expect(tab.last(ID)).toBe('unreadable');
+  });
+
+  it.each(['quota', 'blocked', 'auth'])('F-03-AC10 stopped (%s), and the service worker slept meanwhile: still runs by itself, once', async (code) => {
+    clock();
+    const before = service();
+    before.summarize.mockResolvedValue(stopped(code));
+    before.tab.send(click());
+    await later(10);
+    vi.clearAllTimers(); // it sleeps
+
+    const { svc, tab, summarize } = service();
+    vi.spyOn(svc.client, 'tokens').mockResolvedValue({ at: 'a', bl: 'b', sid: 's' });
+    summarize.mockResolvedValue(result(DONE));
+    tab.send(want(ID));
+    await later(10);
+    expect(tab.last(ID)).toBe(code === 'auth' ? 'signin' : 'paused');
+    expect(summarize).not.toHaveBeenCalled();
+    if (code === 'quota') await svc.resume();
+    await later(31 * MIN);
+    expect(tab.last(ID)).toBe('unreadable');
+
+    // Nothing is left to run for the next worker.
+    const after = service();
+    await fakeBrowser.storage.local.remove(`tldr/cache/orig:${ID}`);
+    after.tab.send(want(ID));
+    await later(60 * MIN);
+    expect(after.summarize).not.toHaveBeenCalled();
+  });
+
+  it('F-03-AC10 the worker dying while a stopped click runs does not make it run again', async () => {
+    clock();
+    const first = service();
+    first.summarize.mockResolvedValueOnce(stopped('quota')).mockReturnValue(new Promise(() => {}));
+    first.tab.send(click());
+    await later(10);
+    await first.svc.resume();
+    await later(10);
+    expect(first.summarize).toHaveBeenCalledTimes(2);
+    vi.clearAllTimers();
+    const { tab, summarize } = service();
+    tab.send(want(ID));
+    await later(60 * MIN);
+    expect(summarize).not.toHaveBeenCalled();
+  });
+
+  it('F-03-AC10 a click from more than a day ago is forgotten', async () => {
+    clock();
+    const before = service();
+    before.summarize.mockResolvedValue(stopped('quota'));
+    before.tab.send(click());
+    await later(10);
+    vi.clearAllTimers();
+    vi.setSystemTime(Date.now() + 25 * 60 * MIN);
+    const { svc, tab, summarize } = service();
+    tab.send(want(ID));
+    await later(10);
+    await svc.resume();
+    await later(MIN);
+    expect(summarize).not.toHaveBeenCalled();
+  });
+
+  it('F-03-AC10 the page says signed in but Gemini still refuses: one more try, then an error', async () => {
+    clock();
+    const { svc, tab, summarize } = service();
+    vi.spyOn(svc.client, 'tokens').mockResolvedValue({ at: 'a', bl: 'b', sid: 's' });
+    summarize.mockImplementation(async () => stopped('auth'));
+    tab.send(click());
+    await later(24 * 60 * MIN);
+    expect(summarize).toHaveBeenCalledTimes(2);
+    expect(tab.last(ID)).toBe('error');
+  });
+
+  it('F-03-AC15 F-03-AC9 a batch that came to nothing: each alone, counted, and a click goes first', async () => {
+    clock();
+    const { svc, tab, summarize } = service();
+    const [A, B, C] = [ID, 'bbbbbbbbbbb', 'ccccccccccc'];
+    const asked: string[][] = [];
+    summarize.mockImplementation(async (inputs) => {
+      const ids = inputs.map((i) => i.videoId);
+      asked.push(ids);
+      return result(ids.length > 1 ? { kind: 'alone' } : DONE, ...ids);
+    });
+    tab.send(click(A));
+    tab.send(click(B));
+    await later(10);
+    expect(asked).toEqual([[A, B]]);
+    expect([tab.last(A), tab.last(B)]).toEqual(['queued', 'queued']);
+    // Spaced like any other request, one at a time.
+    await later(4000);
+    expect(asked).toHaveLength(1);
+    await later(6100);
+    expect(asked.slice(1)).toEqual([[A]]);
+    expect(tab.last(A)).toBe('unreadable');
+    // A newly clicked one does not wait for the rest of the batch.
+    tab.send(click(C));
+    await later(10);
+    await later(20_000);
+    expect(asked.slice(2).map((x) => x.length)).toEqual([1, 1]);
+    expect((await svc.status()).counters.dayCount).toBe(4);
+  });
+
+  it('F-03-AC15 asked alone, prefetched videos keep to the caps', async () => {
+    clock();
+    const { tab, summarize, s } = service();
+    Object.assign(s.tldr, { prefetch: true, perHour: 2 });
+    summarize.mockImplementation(async (inputs) => result(inputs.length > 1 ? { kind: 'alone' } : DONE, ...inputs.map((i) => i.videoId)));
+    tab.send({ type: 'foreground', visible: true });
+    tab.send({ type: 'want', items: [ID, 'bbbbbbbbbbb', 'ccccccccccc'].map((videoId) => ({ videoId, title: 'x', visible: true })) });
+    await later(50 * MIN);
+    expect(summarize.mock.calls.map(([i]) => i.length)).toEqual([3, 1]);
+    await later(30 * MIN);
+    expect(summarize.mock.calls.map(([i]) => i.length)).toEqual([3, 1, 1, 1]);
   });
 });

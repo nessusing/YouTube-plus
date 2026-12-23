@@ -16,10 +16,14 @@ import {
 import type { ProviderError } from './types';
 
 export class GeminiError extends Error {
-  constructor(public error: ProviderError, message: string) {
+  /** `stale`: the tokens were not accepted, so newer ones may be (F-03-AC16). */
+  constructor(public error: ProviderError, message: string, public stale = false) {
     super(message);
   }
 }
+
+/** HTTP answers to a request whose tokens are no longer good. */
+const staleHttp = (status: number) => [400, 401, 403, 405].includes(status);
 
 const BASE = 'https://gemini.google.com';
 
@@ -37,6 +41,8 @@ const ACK_WAIT_MS = 3000;
 /** No answer frame by then: treat the channel as broken so the other one gets a turn. */
 const FIRST_ANSWER_MS = 20_000;
 const SESSION_MS = 180_000;
+/** The app page and deleting a chat take a second or two; the queue waits for both (F-03-AC7). */
+const SHORT_MS = 30_000;
 const RECONNECT_MS = 1000;
 const TOKEN_TTL_MS = 5 * 60 * 1000;
 
@@ -49,6 +55,8 @@ export class GeminiWebClient {
   /** The channel that produced the last answer (for the self-check). */
   lastChannel: Channel | undefined;
   private held: { account: number; t: number; tokens: Tokens } | undefined;
+  /** Chats that gave no answer: still to be deleted (F-03-AC8). */
+  private strays = new Set<string>();
 
   constructor(private account: () => number, private log?: Logger) {}
 
@@ -64,14 +72,21 @@ export class GeminiWebClient {
     return tokens;
   }
 
+  /** Chats left behind by failed answers since the last call. */
+  takeStrays(): string[] {
+    const ids = [...this.strays];
+    this.strays.clear();
+    return ids;
+  }
+
   /** F-03-AC16: recent tokens are used again; refused ones are fetched anew, once. */
-  private async withTokens<T>(use: (tk: Tokens) => Promise<T>, stale: (e: unknown) => boolean): Promise<T> {
+  private async withTokens<T>(use: (tk: Tokens) => Promise<T>): Promise<T> {
     const h = this.held;
     if (h && h.account === this.account() && Date.now() - h.t < TOKEN_TTL_MS) {
       try {
         return await use(h.tokens);
       } catch (e) {
-        if (!stale(e)) throw e;
+        if (!(e instanceof GeminiError && e.stale)) throw e;
         this.held = undefined;
       }
     }
@@ -80,9 +95,10 @@ export class GeminiWebClient {
 
   private async fetchTokens(): Promise<Tokens> {
     const url = `${BASE}${this.prefix()}/app`;
-    const res = await fetch(url, { credentials: 'include' }).catch(async (e: unknown) => {
+    const signal = AbortSignal.timeout(SHORT_MS);
+    const res = await fetch(url, { credentials: 'include', signal }).catch(async (e: unknown) => {
       // Sent on to a sign-in page we may not read: fails like being offline (F-03-AC14).
-      const again = await fetch(url, { credentials: 'include', redirect: 'manual' }).catch(() => undefined);
+      const again = await fetch(url, { credentials: 'include', redirect: 'manual', signal }).catch(() => undefined);
       if (again?.type === 'opaqueredirect') throw new GeminiError({ code: 'auth' }, 'app page: redirected, not signed in to Gemini');
       throw e;
     });
@@ -99,7 +115,7 @@ export class GeminiWebClient {
   }
 
   async generate(prompt: string): Promise<Parsed> {
-    return this.withTokens((tk) => this.generateWith(prompt, tk), (e) => e instanceof GeminiError && SWITCH_ON.has(e.error.code));
+    return this.withTokens((tk) => this.generateWith(prompt, tk));
   }
 
   private async generateWith(prompt: string, tk: Tokens): Promise<Parsed> {
@@ -120,14 +136,17 @@ export class GeminiWebClient {
       }
     }
     // Both failed: an auth error tells the user what to do; otherwise the last one.
-    throw errors.find((e) => e.error.code === 'auth') ?? errors.at(-1)!;
+    const e = errors.find((x) => x.error.code === 'auth') ?? errors.at(-1)!;
+    e.stale = errors.some((x) => x.stale);
+    throw e;
   }
 
   /** Shared checks on a parsed answer. */
   private finish(p: Parsed, ch: Channel, size: number): Parsed {
+    if (p.text && !p.errorCode) return p;
+    if (p.cid) this.strays.add(p.cid);
     if (p.errorCode) throw new GeminiError(mapErrorCode(p.errorCode), `${ch}: BardErrorInfo ${p.errorCode}`);
-    if (!p.text) throw new GeminiError({ code: 'protocol' }, `${ch}: no answer text in ${size} bytes`);
-    return p;
+    throw new GeminiError({ code: 'protocol' }, `${ch}: no answer text in ${size} bytes`);
   }
 
   private async viaStream(prompt: string, tk: Tokens): Promise<Parsed> {
@@ -153,7 +172,7 @@ export class GeminiWebClient {
     } catch (e) {
       throw new GeminiError({ code: 'transient' }, `network: ${String(e)}`);
     }
-    if (!res.ok) throw new GeminiError(mapHttpStatus(res.status), `StreamGenerate: HTTP ${res.status}`);
+    if (!res.ok) throw new GeminiError(mapHttpStatus(res.status), `StreamGenerate: HTTP ${res.status}`, staleHttp(res.status));
     // Only a page served instead of the stream: an answer may well talk about CAPTCHAs.
     if (!raw.startsWith(")]}'") && /captcha|unusual traffic/i.test(raw.slice(0, 2000))) throw new GeminiError({ code: 'blocked' }, 'captcha / unusual traffic page');
     return this.finish(parseStream(raw), 'StreamGenerate', raw.length);
@@ -186,12 +205,14 @@ export class GeminiWebClient {
         throw aborted(ac) ?? new GeminiError({ code: 'transient' }, `processSession network: ${String(e)}`);
       }
     };
+    const answers: unknown[] = [];
+    let raw = '';
     try {
       let rid = 10000 + Math.floor(Math.random() * 80000);
       const hs = await send(`${CHANNEL_URL}?VER=8&RID=${rid++}&CVER=22&X-HTTP-Session-Id=gsessionid`
         + `&$httpHeaders=${encodeURIComponent(channelHeaders(tk.key, authorization, this.account()))}&zx=${zx()}&t=1`, 'count=0');
       const hsBody = await hs.text();
-      if (!hs.ok) throw new GeminiError(sessionHttp(hs.status), `processSession handshake: HTTP ${hs.status}`);
+      if (!hs.ok) throw new GeminiError(sessionHttp(hs.status), `processSession handshake: HTTP ${hs.status}`, staleHttp(hs.status));
       const sid = channelSid(hsBody);
       const gsid = hs.headers.get('X-HTTP-Session-Id');
       if (!sid || !gsid) throw new GeminiError({ code: 'protocol' }, 'processSession handshake: no session id');
@@ -202,7 +223,7 @@ export class GeminiWebClient {
         const r = await send(`${CHANNEL_URL}?VER=8&${sess}&RID=${rid++}&AID=${aid}&zx=${zx()}&t=1`,
           `count=1&ofs=${ofs}&req0___data__=${encodeURIComponent(JSON.stringify(data))}`);
         await r.text();
-        if (!r.ok) throw new GeminiError(sessionHttp(r.status), `processSession ofs=${ofs}: HTTP ${r.status}`);
+        if (!r.ok) throw new GeminiError(sessionHttp(r.status), `processSession ofs=${ofs}: HTTP ${r.status}`, staleHttp(r.status));
       };
       let promptSent: Promise<void> | undefined;
       const sendPrompt = () => {
@@ -210,15 +231,13 @@ export class GeminiWebClient {
         promptSent.catch(fail);
       };
       const uuid = crypto.randomUUID();
-      const answers: unknown[] = [];
-      let raw = '';
       let opened = false;
       let closing = false;
 
       // Downstream: the server drops the GET after ~60 s idle; reconnect with the last id seen.
       for (;;) {
         const g = await send(`${CHANNEL_URL}?${sess}&VER=8&RID=rpc&AID=${aid}&CI=0&TYPE=xmlhttp&zx=${zx()}&t=1`);
-        if (!g.ok || !g.body) throw new GeminiError(sessionHttp(g.status), `processSession downstream: HTTP ${g.status}`);
+        if (!g.ok || !g.body) throw new GeminiError(sessionHttp(g.status), `processSession downstream: HTTP ${g.status}`, staleHttp(g.status));
         if (!opened) {
           // The ack for ofs=0 comes on the downstream, so open it first.
           opened = true;
@@ -229,7 +248,6 @@ export class GeminiWebClient {
         }
         const reader = g.body.pipeThrough(new TextDecoderStream()).getReader();
         let buf = '';
-        let heard = false;
         for (;;) {
           let chunk: ReadableStreamReadResult<string>;
           try {
@@ -241,11 +259,13 @@ export class GeminiWebClient {
           buf += chunk.value;
           const { items, rest } = splitChannelFrames(buf);
           buf = rest;
-          heard ||= items.length > 0;
           for (const [id, payload] of items) {
             aid = Math.max(aid, id);
             const ev = classifyChannel(payload);
-            if (ev.kind === 'error') throw new GeminiError(mapChannelStatus(ev.status), `processSession status ${ev.status}: ${ev.message}`);
+            if (ev.kind === 'error') {
+              const error = mapChannelStatus(ev.status);
+              throw new GeminiError(error, `processSession status ${ev.status}: ${ev.message}`, error.code === 'auth');
+            }
             if (ev.kind === 'ack') sendPrompt();
             if (ev.kind === 'content') {
               if (ev.answer != null) {
@@ -263,9 +283,14 @@ export class GeminiWebClient {
             }
           }
         }
-        if (!heard) await sleep(RECONNECT_MS);
+        await sleep(RECONNECT_MS);
         if (ac.signal.aborted) throw aborted(ac)!;
       }
+    } catch (e) {
+      // Given up half way: the chat may be there already.
+      const { cid } = parseChannel(answers, raw);
+      if (cid) this.strays.add(cid);
+      throw e;
     } finally {
       for (const t of timers) clearTimeout(t);
       if (!ac.signal.aborted) ac.abort();
@@ -273,7 +298,7 @@ export class GeminiWebClient {
   }
 
   async deleteConversation(cid: string): Promise<void> {
-    await this.withTokens((tk) => this.deleteWith(cid, tk), () => true);
+    await this.withTokens((tk) => this.deleteWith(cid, tk));
   }
 
   private async deleteWith(cid: string, tk: Tokens): Promise<void> {
@@ -281,13 +306,15 @@ export class GeminiWebClient {
     const url = `${BASE}${this.prefix()}/_/BardChatUi/data/batchexecute?rpcids=GzXR5e&source-path=${encodeURIComponent(`${this.prefix()}/app`)}`
       + `&bl=${encodeURIComponent(tk.bl)}&f.sid=${encodeURIComponent(tk.sid)}&hl=en&_reqid=${this.nextReqid()}&rt=c`;
     const res = await fetch(url, {
+      signal: AbortSignal.timeout(SHORT_MS),
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8', 'X-Same-Domain': '1' },
       body: new URLSearchParams({ at: tk.at, 'f.req': fReq }),
     });
     const raw = await res.text();
-    if (!res.ok || !raw.includes('"GzXR5e"')) throw new Error(`delete ${cid}: HTTP ${res.status}`);
+    // Old tokens can also get a 200 that does not name the call.
+    if (!res.ok || !raw.includes('"GzXR5e"')) throw new GeminiError(mapHttpStatus(res.status), `delete ${cid}: HTTP ${res.status}`, res.ok || staleHttp(res.status));
   }
 }
 

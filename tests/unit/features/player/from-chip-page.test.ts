@@ -29,7 +29,23 @@ describe('a sidebar with no chip bar', () => {
   });
 
   it('F-25-AC7 turned off, the whole bar we added goes, not only our chip', async () => {
+    const { contents } = section().data!;
     html.removeAttribute(FROM_LABEL_ATTR);
     await vi.waitFor(() => expect(section().data!.header).toBeUndefined());
+    expect(section().data!.contents).toBe(contents);
+  });
+
+  it('F-25-AC7 turned off with ours chosen, YouTube\'s own list is back', async () => {
+    const own = [{ lockupViewModel: { contentId: 'rec00000001' } }];
+    section().data = { contents: own };
+    html.setAttribute(FROM_LABEL_ATTR, 'From {x}');
+    await vi.waitFor(() => expect(chips()).toHaveLength(2));
+    // YouTube, on a click on our chip: its list instead of the sidebar's.
+    const all = section().data!.header as { relatedChipCloudRenderer: { content: { chipCloudRenderer: { chips: { chipCloudChipRenderer: { navigationEndpoint: { relatedChipCommand: { contents: unknown[] } } } }[] } } } };
+    const { contents } = all.relatedChipCloudRenderer.content.chipCloudRenderer.chips[1]!.chipCloudChipRenderer.navigationEndpoint.relatedChipCommand;
+    expect(contents).toMatchObject([{ lockupViewModel: { contentId: 'other000001' } }]);
+    section().data = { ...section().data!, contents: structuredClone(contents) };
+    html.removeAttribute(FROM_LABEL_ATTR);
+    await vi.waitFor(() => expect(section().data).toEqual({ contents: own, header: undefined }));
   });
 });

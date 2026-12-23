@@ -81,6 +81,16 @@ describe('queue innertube requests', () => {
     expect(await identity()).toEqual({ loggedIn: false, brand: false });
   });
 
+  it('F-17-AC4 without DATASYNC_ID the same channel still has the same key', async () => {
+    for (const [ds, delegated] of [['user||', undefined], ['channel||user', 'channel']]) {
+      Object.assign(cfg, { DATASYNC_ID: ds, DELEGATED_SESSION_ID: delegated, USER_SESSION_ID: 'user' });
+      const { key, pieced } = await identity();
+      expect(pieced).toBe(false);
+      delete cfg.DATASYNC_ID;
+      expect(await identity()).toMatchObject({ key, pieced: true });
+    }
+  });
+
   it('F-05-AC11 reads the page request bodies, gzipped or not', async () => {
     expect(await bodyOf('/x', { body: '{"a":1}' })).toEqual({ a: 1 });
     const gz = await new Response(new Blob(['{"b":2}']).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();

@@ -44,8 +44,10 @@ describe('dragging the miniplayer', () => {
   });
 
   it('F-07-AC2 near an edge it snaps to it', async () => {
-    await move([700, 500], [110, 500]);
-    expect(parseInt(at()[0]!, 10)).toBeLessThan(40);
+    await move([700, 500], [110, 500]); // let go at 10, 400
+    expect(at()).toEqual(['16px', '400px']);
+    await move([700, 500], [110, 175]); // 10, 75: near two edges, below the top bar
+    expect(at()).toEqual(['16px', '72px']);
   });
 
   it('F-07-AC2 a press that barely moves, or one outside the picture, drags nothing', async () => {

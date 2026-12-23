@@ -172,12 +172,16 @@ export async function identity(): Promise<Identity> {
   const brand = !!ytcfg.get('DELEGATED_SESSION_ID');
   if (!loggedIn) return { loggedIn, brand };
   const ds = ytcfg.get('DATASYNC_ID');
-  const raw = typeof ds === 'string' && ds ? ds : `${String(ytcfg.get('DELEGATED_SESSION_ID') ?? '')}||${String(ytcfg.get('USER_SESSION_ID') ?? '')}`;
+  // "<channel>||<user>" for a brand channel, "<user>||" for the account's own: the same key either way.
+  const pieced = !(typeof ds === 'string' && ds);
+  const user = String(ytcfg.get('USER_SESSION_ID') ?? '');
+  const raw = !pieced ? ds : brand ? `${String(ytcfg.get('DELEGATED_SESSION_ID'))}||${user}` : `${user}||`;
   const name = ytcfg.get('USER_ACCOUNT_NAME');
   const img = document.querySelector<HTMLImageElement>('ytd-masthead #avatar-btn img, ytd-masthead ytd-topbar-menu-button-renderer img');
   return {
     loggedIn,
     brand,
+    pieced,
     key: raw === '||' ? undefined : (await digest('SHA-256', `YouTube+ identity ${raw}`)).slice(0, 16),
     name: typeof name === 'string' ? name : undefined,
     avatar: img?.src || undefined,

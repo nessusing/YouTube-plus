@@ -283,21 +283,28 @@ const RELIED_ON: Record<string, { find: () => Element | null; methods: string[] 
 };
 const CHECK_EVERY_MS = 1000;
 const CHECK_TRIES = 30;
-let checked = false;
+let unchecked = Object.entries(RELIED_ON);
+let checking = false;
+let checkedOnce = false;
 
-/** F-17-AC5: once per tab, waiting for what appears after the page. */
+/**
+ * F-17-AC5: each once per tab, waiting for what appears after the page; what
+ * did not (no player on the home page) is looked for again on the next page.
+ */
 function checkPage(): void {
-  if (checked) return;
-  checked = true;
+  if (checking || !unchecked.length) return;
+  checking = true;
   let tries = 0;
   const look = () => {
-    const found = Object.entries(RELIED_ON).map(([name, x]) => ({ name, el: x.find() as AnyEl | null, methods: x.methods }));
+    const found = unchecked.map(([name, x]) => ({ name, el: x.find() as AnyEl | null, methods: x.methods }));
     if (found.some((f) => !f.el) && ++tries < CHECK_TRIES) return void setTimeout(look, CHECK_EVERY_MS);
-    post({
-      event: 'checked',
-      missing: found.flatMap((f) => (f.el ? f.methods.filter((m) => typeof f.el![m] !== 'function').map((m) => `${f.name}.${m}`) : [])),
-      absent: found.filter((f) => !f.el).map((f) => f.name),
-    } as ToIso);
+    checking = false;
+    const missing = found.flatMap((f) => (f.el ? f.methods.filter((m) => typeof f.el![m] !== 'function').map((m) => `${f.name}.${m}`) : []));
+    const absent = found.filter((f) => !f.el).map((f) => f.name);
+    unchecked = unchecked.filter(([name]) => absent.includes(name));
+    // Not there: said once, not on every page.
+    if (missing.length || !checkedOnce) post({ event: 'checked', missing, absent: checkedOnce ? [] : absent } as ToIso);
+    checkedOnce = true;
   };
   look();
 }
@@ -740,6 +747,7 @@ export function startMainWorld(): void {
   installPanelWatch();
   installRelabel();
   window.addEventListener('click', watchClick, true);
+  document.addEventListener('yt-navigate-finish', () => state.decision === 'take' && checkPage());
   installPlayerWatch();
   installPageMenus({ takeover: () => state, post, dropFromPanel });
   window.addEventListener('message', async (e) => {

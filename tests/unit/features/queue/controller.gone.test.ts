@@ -18,6 +18,7 @@ describe('reads that disagree about the list', () => {
     void h.ctl.refresh().then(() => { done = true; });
     await h.settle(10 * 60_000);
     expect(done).toBe(true);
-    expect(read.mock.calls.length).toBeLessThan(10);
+    // Missing, then there again two seconds later; three rounds of that.
+    expect(read).toHaveBeenCalledTimes(6);
   });
 });

@@ -72,6 +72,13 @@ describe('the small window on the watch page', () => {
     await scroll(-400);
     document.dispatchEvent(new Event('yt-navigate-start'));
     expect(floating()).toBe(false);
+    // Not back up meanwhile, though the old place is still scrolled away.
+    await new Promise((r) => setTimeout(r, 500));
+    expect(floating()).toBe(false);
+    document.dispatchEvent(new Event('yt-navigate-finish'));
+    await frame();
+    expect(floating()).toBe(true);
+    document.dispatchEvent(new Event('yt-navigate-start'));
     top = 100;
     document.dispatchEvent(new Event('yt-navigate-finish'));
     await frame();

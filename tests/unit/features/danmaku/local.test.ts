@@ -119,7 +119,7 @@ describe('placeLocal', () => {
 });
 
 describe('stored values that make no sense', () => {
-  it('F-12-AC9 a window of zero or less falls back to the default', () => {
+  it('F-12-AC8 a window of zero or less falls back to the default', () => {
     for (const windowSec of [0, -5]) expect(paramsWithDefaults({ local: { windowSec } }).local.windowSec).toBe(DEFAULT_PARAMS.local.windowSec);
   });
 });

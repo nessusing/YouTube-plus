@@ -2,7 +2,7 @@
 // F-11: the player moves into a Document PiP window and back again.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { PIP_ATTR, PIP_SIZE_KEY } from '@/features/player/consts';
+import { MINI_BAR_TAG, PIP_ATTR, PIP_CMD_EVENT, PIP_SIZE_KEY, PIP_VID_ATTR } from '@/features/player/consts';
 import { pip, type Pip } from '@/features/player/pip';
 
 vi.mock('@/core/notify', () => import('../../../support/toasts'));
@@ -75,5 +75,50 @@ describe('popping out and back', () => {
     await tick();
     expect(w.close).toHaveBeenCalled();
     expect(player()?.parentElement?.id).toBe('home');
+  });
+
+  describe('from the page', () => {
+    let w: ReturnType<typeof fakeWindow>;
+    const popped = () => w.document.querySelector('#movie_player') !== null;
+    beforeEach(async () => {
+      history.replaceState(null, '', '/');
+      w = fakeWindow();
+      press();
+      answer(w);
+      await tick();
+      expect(popped()).toBe(true);
+    });
+    const back = () => {
+      expect(popped()).toBe(false);
+      expect(player()?.parentElement?.id).toBe('home');
+      expect(w.close).toHaveBeenCalled();
+    };
+
+    it('F-11-AC4 the bar that stands in for the miniplayer brings it back', () => {
+      document.querySelector<HTMLElement>(MINI_BAR_TAG)!.click();
+      back();
+    });
+
+    it('F-11-AC4 going to a watch page brings it back; to any other page it plays on in the window', () => {
+      const go = (url: string) => document.dispatchEvent(new CustomEvent('yt-navigate-start', { detail: { url } }));
+      go('/feed/subscriptions');
+      expect(popped()).toBe(true);
+      go('/watch?v=bbbbbbbbbbb');
+      back();
+    });
+
+    it('F-11-AC4 the back button: to the video playing it comes back, to another one it plays on in the window', () => {
+      const stop = new AbortController();
+      document.addEventListener(PIP_CMD_EVENT, () => document.documentElement.setAttribute(PIP_VID_ATTR, 'aaaaaaaaaaa'), { signal: stop.signal });
+      const backTo = (url: string) => {
+        history.replaceState(null, '', url);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      };
+      backTo('/watch?v=bbbbbbbbbbb');
+      expect(popped()).toBe(true);
+      backTo('/watch?v=aaaaaaaaaaa');
+      back();
+      stop.abort();
+    });
   });
 });

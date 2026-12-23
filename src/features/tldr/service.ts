@@ -10,7 +10,7 @@ import { GeminiError, GeminiWebClient } from './client';
 import { BLOCK_MS, breakerOpen, count, demote, freshCounters, nextSpacing, pickBatch, upsert, type Breaker, type Counters, type Job } from './jobs';
 import { PORT_NAME, STATE_KEY, type ToService, type ToTab } from './messages';
 import { GeminiWebProvider } from './provider';
-import type { BadgeState, GeminiState, ProviderError, SummaryResult } from './types';
+import type { BadgeState, BatchResult, GeminiState, ProviderError } from './types';
 
 /** A free-form request's outcome (danmaku placement, F-12). */
 export type AskResult = { ok: true; text: string; ms: number } | { ok: false; code: ProviderError['code']; detail?: string };
@@ -19,7 +19,23 @@ export type AskResult = { ok: true; text: string; ms: number } | { ok: false; co
 const SIGNIN_RECHECK_MS = 10 * 60 * 1000;
 const SIGNIN: BadgeState = { state: 'signin' };
 
-interface PersistedState { counters: Counters; breaker: Breaker }
+/** After the worker wakes, tabs connect again and say what they show within this time. */
+const ANNOUNCE_MS = 5000;
+/** A stopped click is still worth running for this long. */
+const CLICK_KEPT_MS = 24 * 60 * 60 * 1000;
+
+interface PersistedState {
+  counters: Counters;
+  breaker: Breaker;
+  /**
+   * Clicked videos stopped by the quota, a block or a missing sign-in, by id:
+   * the worker sleeps meanwhile and forgets its queue (F-03-AC10). Gone from
+   * here once picked, so a worker that dies while running one does not run it again.
+   */
+  clicked?: Record<string, { t: number; auth?: boolean | undefined }>;
+  /** Not signed in to Gemini, as last seen then. */
+  signedOutAt?: number | undefined;
+}
 type Port = Browser.runtime.Port;
 
 export class TldrService {
@@ -49,7 +65,14 @@ export class TldrService {
     this.cache = new SummaryCache(async () => this.settings().storage.tldrCacheMB * 1024 * 1024);
     this.loaded = browser.storage.local.get(STATE_KEY).then((g) => {
       const s = g[STATE_KEY] as PersistedState | undefined;
-      if (s) this.state = s;
+      if (!s) return;
+      this.state = s;
+      for (const [id, c] of Object.entries(s.clicked ?? {})) if (Date.now() - c.t > CLICK_KEPT_MS) delete s.clicked![id];
+      if (s.signedOutAt !== undefined && this.gemini === 'unknown') {
+        this.gemini = 'signedOut';
+        // Not before the tabs have said what waits: with nothing waiting it does not look.
+        this.scheduleProbe(Math.max(ANNOUNCE_MS, s.signedOutAt + SIGNIN_RECHECK_MS - Date.now()));
+      }
     });
   }
 
@@ -107,13 +130,17 @@ export class TldrService {
           const c = cached[it.videoId];
           if (c) {
             port.postMessage({ type: 'state', videoId: it.videoId, badge: this.fromCache(c) } satisfies ToTab);
+            delete this.state.clicked?.[it.videoId];
             continue;
           }
           if (this.running.has(it.videoId)) {
             port.postMessage({ type: 'state', videoId: it.videoId, badge: { state: 'running' } } satisfies ToTab);
             continue;
           }
-          this.jobs = upsert(this.jobs, { videoId: it.videoId, title: it.title, priority: it.visible ? 1 : 0, manual: false }, now);
+          const kept = this.state.clicked?.[it.videoId];
+          this.jobs = upsert(this.jobs, kept
+            ? { videoId: it.videoId, title: it.title, priority: 2, manual: true, auth: kept.auth }
+            : { videoId: it.videoId, title: it.title, priority: it.visible ? 1 : 0, manual: false }, now);
           port.postMessage({ type: 'state', videoId: it.videoId, badge: this.waitingBadge() } satisfies ToTab);
         }
         this.kick();
@@ -199,17 +226,17 @@ export class TldrService {
     const ids = new Set(batch.map((j) => j.videoId));
     this.jobs = this.jobs.filter((j) => !ids.has(j.videoId));
     this.running = ids;
-    for (const j of batch) this.send(j.videoId, { state: 'running' });
-    let results: Map<string, SummaryResult>;
+    for (const j of batch) {
+      this.send(j.videoId, { state: 'running' });
+      delete this.state.clicked?.[j.videoId];
+    }
+    let results: Map<string, BatchResult>;
     try {
       this.state.counters = count(this.state.counters, now);
       await this.persist();
-      results = await this.provider.summarizeMany(batch.map((j) => ({ videoId: j.videoId, title: j.title, titleCheck: s.tldr.titleCheck })), async () => {
-        this.state.counters = count(this.state.counters, Date.now());
-        await this.persist();
-      });
+      results = await this.provider.summarizeMany(batch.map((j) => ({ videoId: j.videoId, title: j.title, titleCheck: s.tldr.titleCheck })));
     } catch (e) {
-      results = new Map(batch.map((j) => [j.videoId, { kind: 'error', error: { code: 'transient' }, detail: String(e) } as SummaryResult]));
+      results = new Map(batch.map((j) => [j.videoId, { kind: 'error', error: { code: 'transient' }, detail: String(e) } as BatchResult]));
     } finally {
       this.running = new Set();
     }
@@ -270,8 +297,21 @@ export class TldrService {
     }, Math.max(1000, Math.min(t - Date.now(), 2_147_000_000)));
   }
 
-  private async handle(job: Job, r: SummaryResult): Promise<void> {
+  /** Back in the queue as it was; a clicked one also outlives the worker (F-03-AC10). */
+  private park(job: Job, now: number): void {
+    this.jobs = upsert(this.jobs, job, now);
+    if (job.manual) (this.state.clicked ??= {})[job.videoId] = { t: now, auth: job.auth };
+  }
+
+  private async handle(job: Job, r: BatchResult): Promise<void> {
     const now = Date.now();
+    if (r.kind === 'alone') {
+      // F-03-AC15: queued like any other, so clicks, danmaku and the caps still come first.
+      this.setGemini('ok');
+      this.jobs = upsert(this.jobs, { ...job, alone: true, auth: false }, now);
+      this.send(job.videoId, this.waitingBadge());
+      return;
+    }
     if (r.kind === 'ok') {
       this.setGemini('ok');
       await this.cache.set(job.videoId, { kind: 'ok', data: r.data, t: now, used: now });
@@ -286,10 +326,11 @@ export class TldrService {
       return;
     }
     const detail = r.detail ?? r.error.code;
-    if (r.error.code === 'auth') {
+    if (r.error.code === 'auth' && !job.auth) {
       // Not signed in: park every job until the user signs in (F-03-AC12).
       this.log.debug(`auth error for ${job.videoId}: ${detail}`);
-      this.jobs = upsert(this.jobs, job, now);
+      this.park({ ...job, auth: true }, now);
+      await this.persist();
       this.setGemini('signedOut');
       this.send(job.videoId, SIGNIN);
       return;
@@ -306,13 +347,14 @@ export class TldrService {
       default:
         this.log.warn(`${r.error.code} error for ${job.videoId}: ${detail}`);
     }
-    await this.persist();
     const paused = this.pausedBadge();
     if (paused) {
       for (const j of this.jobs) this.send(j.videoId, paused);
       this.send(job.videoId, paused);
-      this.jobs = upsert(this.jobs, job, now);
-    } else {
+      this.park({ ...job, auth: false }, now);
+    }
+    await this.persist();
+    if (!paused) {
       this.send(job.videoId, { state: 'error', reason: errorText(r.error.code) });
     }
   }
@@ -339,6 +381,7 @@ export class TldrService {
   /** Check sign-in with one GET of the app page. Concurrent calls share it. */
   probe(): Promise<GeminiState> {
     this.probing ??= (async () => {
+      await this.loaded;
       this.unreached = false;
       try {
         await this.client.tokens();
@@ -361,6 +404,11 @@ export class TldrService {
   private setGemini(next: GeminiState): void {
     const was = this.gemini;
     this.gemini = next;
+    const at = next === 'signedOut' ? Date.now() : undefined;
+    if (at !== this.state.signedOutAt) {
+      this.state.signedOutAt = at;
+      void this.persist();
+    }
     if (next === was) return;
     if (next === 'signedOut') {
       this.log.warn(`not signed in to Gemini (gemini.google.com/u/${this.settings().tldr.account}); waiting for sign-in`);
@@ -375,14 +423,14 @@ export class TldrService {
     }
   }
 
-  private scheduleProbe(): void {
+  private scheduleProbe(wait = SIGNIN_RECHECK_MS): void {
     if (this.probeTimer) return;
     this.probeTimer = setTimeout(() => {
       this.probeTimer = undefined;
       if (this.gemini !== 'signedOut') return;
-      if (this.jobs.length) void this.probe();
+      if (this.jobs.length) void this.probe().then((g) => { if (g === 'signedOut') this.scheduleProbe(); });
       else this.scheduleProbe();
-    }, SIGNIN_RECHECK_MS);
+    }, wait);
   }
 
   /** Open Gemini in a new tab: it shows the sign-in or first-run screen as needed. */
@@ -398,6 +446,7 @@ export class TldrService {
   /** The account number changed: what we knew is stale. */
   accountChanged(): void {
     this.gemini = 'unknown';
+    this.state.signedOutAt = undefined;
     void this.probe();
   }
 
@@ -419,6 +468,8 @@ export interface TldrStatus {
 
 function errorText(code: string): string {
   switch (code) {
+    // Signed in as far as its page goes, and still refused: not something signing in fixes.
+    case 'auth':
     case 'protocol': return t('tldr.errProtocol');
     default: return t('tldr.errTransient');
   }

@@ -24,6 +24,9 @@ export type SummaryResult =
   | { kind: 'unreadable'; reason: string }
   | { kind: 'error'; error: ProviderError; detail?: string };
 
+/** `alone`: nothing came out of its batch, so ask for this one by itself (F-03-AC15). */
+export type BatchResult = SummaryResult | { kind: 'alone' };
+
 export interface SummaryProvider {
   summarize(input: SummaryInput): Promise<SummaryResult>;
 }

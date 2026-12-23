@@ -9,6 +9,8 @@ import { HOME_ATTR, HOME_GUIDE_ATTR, HOME_SOUND_ATTR, HOME_HOVER_ATTR, HOME_SHOW
 const STYLE_ID = 'ytpp-home';
 const GRID = `${HOME_SHOWN} ytd-rich-grid-renderer`;
 const ITEM = 'ytd-rich-item-renderer';
+/** What the home grid holds, shown or not. */
+const HOME_CELLS = 'ytd-browse[page-subtype="home"] ytd-rich-grid-renderer > #contents > *';
 /** YouTube's hover preview sits outside the card, over its thumbnail. */
 const PREVIEW = '#video-preview';
 const THUMB = 'a.ytLockupViewModelContentImage, yt-thumbnail-view-model';
@@ -109,9 +111,10 @@ export function homeLayout(): HomeLayout {
     });
   };
   const cellObs = new MutationObserver(fillSoon);
+  /** Not only `grid`: it is turned off with the home page hidden too, and YouTube shows the same cards again. */
   const unfill = () => {
     cellObs.disconnect();
-    for (const c of grid?.querySelector(':scope > #contents')?.children ?? []) (c as HTMLElement).style.removeProperty('order');
+    for (const c of document.querySelectorAll<HTMLElement>(HOME_CELLS)) c.style.removeProperty('order');
   };
 
   const sizeObs = new ResizeObserver(() => syncPerRow());

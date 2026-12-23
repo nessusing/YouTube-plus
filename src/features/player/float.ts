@@ -66,6 +66,9 @@ html[data-ytpp-float] #movie_player .ytpp-float-expand { display: block; }
 #movie_player .ytpp-float-expand:focus-visible { box-shadow: inset 0 0 0 2px rgba(255,255,255,.6); }
 `;
 
+/** A page change that never finishes ends here. */
+const LEAVE_MS = 5000;
+
 const isWatch = () => location.pathname === '/watch';
 
 function viewport(): Viewport {
@@ -98,6 +101,8 @@ export function floatPlayer(log: Logger): FloatPlayer {
   const html = document.documentElement;
   let enabled = false;
   let floating = false;
+  /** Between yt-navigate-start and -finish. */
+  let leaving: ReturnType<typeof setTimeout> | undefined;
   let pos: SavedPos = DEFAULT_FLOAT_POS;
   let removeStyle: (() => void) | undefined;
   let flexyMo: MutationObserver | undefined;
@@ -164,7 +169,7 @@ export function floatPlayer(log: Logger): FloatPlayer {
 
   /** Float when less than half of the player's place is on screen. */
   const evaluate = () => {
-    if (!enabled) return;
+    if (!enabled || leaving) return;
     const ph = box()?.parentElement;
     if (!isWatch() || fullscreen() || !ph) return setFloating(false);
     const r = ph.getBoundingClientRect();
@@ -329,8 +334,19 @@ export function floatPlayer(log: Logger): FloatPlayer {
   };
 
   // Leaving the page: the player moves to the miniplayer; don't leave an empty window behind.
-  const onNavigateStart = () => setFloating(false);
+  // Nor back up again before the new page is there: its place is only known then.
+  const onNavigateStart = () => {
+    clearTimeout(leaving);
+    leaving = setTimeout(arrived, LEAVE_MS);
+    setFloating(false);
+  };
+  const arrived = () => {
+    clearTimeout(leaving);
+    leaving = undefined;
+    onScroll();
+  };
   const onNavigate = () => {
+    arrived();
     watchFlexy();
     lastTheater = theater();
     settle();

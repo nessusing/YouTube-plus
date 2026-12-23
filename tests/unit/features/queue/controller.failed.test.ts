@@ -19,6 +19,17 @@ describe('YouTube changed under us', () => {
     expect(logged(h, 'warn')).toContain('{"signal":"Y"}');
   });
 
+  it('F-17-AC2 the page reloaded is still the same tab', async () => {
+    const init = { lists: { PLq: [] }, profile: PLAYLIST };
+    (await setup(init)).ctl.onTakeoverFailed('menu', '');
+    const again = await setup({ ...init, sameTab: true });
+    again.ctl.onTakeoverFailed('menu', '');
+    expect(again.toasts).toHaveLength(0);
+    const other = await setup(init);
+    other.ctl.onTakeoverFailed('menu', '');
+    expect(other.toasts).toHaveLength(1);
+  });
+
   it('F-17-AC4 what is missing goes to the log only', async () => {
     const h = await setup({ lists: { PLq: [] }, profile: PLAYLIST });
     h.ctl.onChecked(['yt-playlist-manager.setPlaylistData'], ['#movie_player']);
@@ -31,5 +42,11 @@ describe('YouTube changed under us', () => {
     const h = await setup({ lists: { PLq: [] }, profile: PLAYLIST, before: (yt) => { delete (yt.me as { key?: string }).key; } });
     await h.ctl.refresh();
     expect(h.toasts.map((x) => x.text)).toEqual([t('queue.noIdentity')]);
+  });
+
+  it('F-17-AC4 the channel told without DATASYNC_ID: a line in the log', async () => {
+    const h = await setup({ lists: { PLq: [] }, profile: PLAYLIST, before: (yt) => { yt.me.pieced = true; } });
+    expect(logged(h, 'warn')).toContain('DATASYNC_ID is gone');
+    expect(h.toasts).toHaveLength(0);
   });
 });

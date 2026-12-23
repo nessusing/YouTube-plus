@@ -174,6 +174,20 @@ describe('cached tokens', () => {
     expect(pages()).toBe(3);
   });
 
+  it('F-03-AC16 F-03-AC8 an empty answer says nothing about the tokens: not asked again, and its chat is not forgotten', async () => {
+    let text = 'hi';
+    network(withApp(() => new Response(stream(text))));
+    const c = new GeminiWebClient(() => 0);
+    await c.generate('p');
+    expect(c.takeStrays()).toEqual([]);
+    text = '';
+    calls.length = 0;
+    await expect(c.generate('p')).rejects.toMatchObject({ message: expect.stringContaining('no SAPISID') });
+    expect(calls.map((x) => x.url.split('?')[0]!.split('/').at(-1))).toEqual(['StreamGenerate']);
+    expect(c.takeStrays()).toEqual(['c_1']);
+    expect(c.takeStrays()).toEqual([]);
+  });
+
   it('F-03-AC16 a delete refused with old tokens is tried again with new ones', async () => {
     let n = 0;
     network(withApp((url) => (url.includes('GzXR5e') ? new Response(n++ === 1 ? 'nope' : '"GzXR5e"') : ok())));
@@ -195,12 +209,22 @@ describe('not waiting for ever', () => {
     expect(limit).toHaveBeenCalledWith(180_000);
   });
 
-  it('F-03-AC7 a downstream that closes at once is not reopened at once', async () => {
+  it('F-03-AC7 nor do the app page and deleting a chat hold the queue up: thirty seconds', async () => {
+    const limit = vi.spyOn(AbortSignal, 'timeout');
+    network((url, init) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      return new Response(url.endsWith('/app') ? APP : '"GzXR5e"');
+    });
+    await new GeminiWebClient(() => 0).deleteConversation('c_1');
+    expect(limit.mock.calls).toEqual([[30_000], [30_000]]);
+  });
+
+  it.each([['nothing', ''], ['something', chFrame([[1, ['noop']]])]])('F-03-AC7 a downstream that says %s and closes is reopened a second later', async (_what, said) => {
     sapisid('s');
     const gets: number[] = [];
     network(withApp((_u, init) => {
       if (String(init?.body) === 'count=0') return new Response(chFrame([[0, ['c', 'SID-1']]]), { headers: { 'X-HTTP-Session-Id': 'G1' } });
-      if (init?.method === 'GET') return new Response('', { status: gets.push(Date.now()) < 3 ? 200 : 500 });
+      if (init?.method === 'GET') return new Response(said, { status: gets.push(Date.now()) < 3 ? 200 : 500 });
       return new Response('ok');
     }));
     await expect(new GeminiWebClient(() => 0).generate('p')).rejects.toMatchObject({ error: { code: 'transient' } });

@@ -51,7 +51,7 @@ export function tldrChecks(svc: TldrService): SelfCheck[] {
         deleteOk = after <= before;
         if (r.kind === 'ok' && r.data.points.length) return { status: 'pass', detail: `[${svc.client.lastChannel}] ${r.data.lang} · ${r.data.points[0]}` }; // an English video: expect en
         if (r.kind === 'ok') return { status: 'fail', detail: t('check.tldr.notJson', { s: (r.data.raw ?? '').slice(0, 80) }) };
-        if (r.kind === 'unreadable') return { status: 'fail', detail: t('check.tldr.unreadable') };
+        if (r.kind === 'unreadable') return { status: 'fail', detail: r.reason === t('tldr.refused') ? r.reason : t('check.tldr.unreadable') };
         return { status: 'fail', detail: `${r.error.code}: ${r.detail ?? ''}` };
       },
     },

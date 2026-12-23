@@ -12,6 +12,8 @@ export interface Identity {
   key?: string;
   name?: string;
   avatar?: string;
+  /** DATASYNC_ID is gone: the key was made from what it consists of (F-17-AC4). */
+  pieced?: boolean;
   /** Acting as a brand channel (X-Goog-PageId is sent). */
   brand: boolean;
 }

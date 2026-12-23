@@ -92,6 +92,11 @@ describe('pickBatch', () => {
     const j = upsert(jobs(), { videoId: 'a', title: '', priority: 2, manual: true }, 5);
     expect(pickBatch(j, base, 3).map((x) => x.videoId)).toEqual(['a', 'b', 'c']);
   });
+  it('F-03-AC15 a video to be asked for alone neither joins a batch nor takes others along', () => {
+    const alone = (id: string) => jobs().map((j) => (j.videoId === id ? { ...j, alone: true } : j));
+    expect(pickBatch(alone('b'), base, 5).map((j) => j.videoId)).toEqual(['b']);
+    expect(pickBatch(alone('c'), base, 5).map((j) => j.videoId)).toEqual(['b', 'a']);
+  });
   it('F-03-AC9 adds only clicked jobs when prefetch is not allowed', () => {
     let j = upsert(jobs(), { videoId: 'a', title: '', priority: 2, manual: true }, 5);
     j = upsert(j, { videoId: 'd', title: 'D', priority: 2, manual: true }, 6);

@@ -7,7 +7,7 @@
 
 import { t } from '@/core/i18n';
 import { notify } from '@/core/notify';
-import type { Toggleable } from '@/core/dom';
+import { firstInTab, type Toggleable } from '@/core/dom';
 import type { Logger } from '@/core/log';
 import type { Dropped, PlayerEvent } from './bridge';
 import {
@@ -58,8 +58,6 @@ export class QueueController {
   /** Edits seen lately, applied on top of any snapshot until reads surely show them. */
   private overlay: { expect: Expect; until: number } | undefined;
   private syncGen = 0;
-  private toldNoIdentity = false;
-  private toldFailed = false;
   private onVisible = () => {
     if (document.visibilityState !== 'visible') return;
     if (this.modeToast) this.showModeToast(this.modeToast);
@@ -104,11 +102,11 @@ export class QueueController {
       this.unsubProfile = me.key ? onProfileChanged(me.key, (p) => this.onProfile(p)) : undefined;
     }
     this.me = me;
-    if (this.featureOn() && me.loggedIn && !me.key && !this.toldNoIdentity) {
-      this.toldNoIdentity = true;
+    if (this.featureOn() && me.loggedIn && !me.key && firstInTab('no-identity')) {
       this.log.warn('nothing to tell the channel by (DATASYNC_ID and session ids are gone)');
       notify(t('queue.noIdentity'), { error: true });
     }
+    if (me.key && me.pieced && firstInTab('no-datasync')) this.log.warn('DATASYNC_ID is gone; the channel is told by the session ids');
     const on = this.featureOn() && me.loggedIn;
     if (on !== this.toolsOn) {
       this.toolsOn = on;
@@ -457,12 +455,10 @@ export class QueueController {
     }
   }
 
-  /** Add to queue went to YouTube's own queue: say why, once per page (F-05-AC4). */
   /** F-17-AC1, AC2: every time in the log, once per tab on the page. */
   onTakeoverFailed(menu: string, command: string): void {
     this.log.warn(`Add to queue was clicked but not caught (${menu}); YouTube may have changed: ${command}`);
-    if (this.toldFailed) return;
-    this.toldFailed = true;
+    if (!firstInTab('takeover-failed')) return;
     notify(t('queue.takeoverFailed', { name: this.listName() }), { error: true });
   }
 
@@ -472,6 +468,7 @@ export class QueueController {
     if (absent.length) this.log.info(`not on this page, not checked: ${absent.join(', ')}`);
   }
 
+  /** Add to queue went to YouTube's own queue: say why, once per page (F-05-AC4). */
   onNativeAdd(): void {
     if (this.hinted) return;
     if (this.decision === 'noList') notify(t('queue.noList'), { action: { label: t('queue.toSettings'), run: openSettings } });

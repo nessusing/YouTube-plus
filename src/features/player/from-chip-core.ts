@@ -110,6 +110,22 @@ function chipFor(text: string, contents: unknown[], selected: boolean, ours: boo
 
 export const isOurBar = (header: unknown): boolean => rec(rec(rec(rec(header)?.relatedChipCloudRenderer)?.content)?.chipCloudRenderer)?.[OUR_BAR] === true;
 
+/** The videos in a sidebar list, first few. */
+const firstIds = (list: unknown[]) => list.slice(0, 3).map((x) => rec(rec(x)?.lockupViewModel)?.contentId).join();
+
+/** The sidebar without the bar we added; with ours chosen, All's list is put back (F-25-AC7). */
+export function withoutOurBar<T extends { header?: unknown; contents?: unknown[] }>(data: T): T {
+  const cloud = rec(rec(rec(rec(data.header)?.relatedChipCloudRenderer)?.content)?.chipCloudRenderer) as unknown as ChipCloud;
+  const listOf = (c: Chip | undefined) => {
+    const contents = rec(rec(c?.chipCloudChipRenderer.navigationEndpoint)?.relatedChipCommand)?.contents;
+    return Array.isArray(contents) ? (contents as unknown[]) : [];
+  };
+  const ours = listOf(cloud.chips.find(isOurChip));
+  const all = listOf(cloud.chips.find((c) => !isOurChip(c)));
+  const showsOurs = ours.length > 0 && all.length > 0 && firstIds(data.contents ?? []) === firstIds(ours);
+  return { ...data, header: undefined, ...(showsOurs ? { contents: all } : {}) };
+}
+
 /** YouTube's own "From <channel>" chip, whatever the language: its text holds the channel name. */
 export function hasFromChip(cloud: ChipCloud, channel: string): boolean {
   return cloud.chips.some((c) => !isOurChip(c) && (c.chipCloudChipRenderer?.text?.simpleText ?? '').includes(channel));

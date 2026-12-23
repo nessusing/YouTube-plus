@@ -9,7 +9,7 @@ import { DigestTab, startDigest } from '@/features/digest/content';
 import { digestAdd } from '@/features/digest/hook';
 import { TOP_BUTTON_TAG } from '@/features/digest/top-button';
 import { LIST_PREFIX, QUEUE_KEY, type VideoInfo } from '@/features/digest/types';
-import { toasts } from '../../../support/toasts';
+import { actions, toasts } from '../../../support/toasts';
 
 vi.mock('@/core/notify', () => import('../../../support/toasts'));
 
@@ -73,12 +73,16 @@ describe('the playlist', () => {
     expect(ops('snapshot').at(-1)).toMatchObject({ added: ['bbbbbbbbbbb'], snapshot: { identity: 'me', listId: 'PL1' } });
   });
 
-  it('F-27-AC3 already in it: says so and adds nothing', async () => {
+  it('F-27-AC3 F-27-AC4 already in it: says so, adds nothing, and offers the page', async () => {
     const { t, rpc } = await tab();
     await t.add('aaaaaaaaaaa');
     await t.add('aaaaaaaaaaa');
     expect(rpc.addToList).toHaveBeenCalledOnce();
     expect(toasts.at(-1)).toMatchObject({ text: 'Already in Digest later', action: 'View' });
+    // F-27-AC4: View opens the page.
+    expect(ops('open')).toHaveLength(0);
+    actions.at(-1)!();
+    expect(ops('open')).toHaveLength(1);
   });
 
   it('F-27-AC3 F-27-AC4 reads that lag behind an add neither add it twice nor drop it from the count', async () => {

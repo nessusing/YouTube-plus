@@ -190,8 +190,9 @@ export class FakeYouTube {
 
   // ---------- the Rpc the controller talks to ----------
 
+  /** Assigning a method (`yt.rpc.readPlaylist = …`) puts that in place of the fake's own. */
   readonly rpc: Rpc = new Proxy({} as Rpc, {
-    get: (_t, method: Method) => (...args: unknown[]) => this.invoke(method, args),
+    get: (own, method: Method) => own[method] ?? ((...args: unknown[]) => this.invoke(method, args)),
   });
 
   private async invoke(method: Method, args: unknown[]): Promise<unknown> {

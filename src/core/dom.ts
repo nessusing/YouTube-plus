@@ -62,3 +62,17 @@ export function playerChromeChanged(records: MutationRecord[]): boolean {
   }
   return false;
 }
+
+const seenHere = new Set<string>();
+/** True the first time in this tab, reloads included; when the tab's storage is closed to us, once per page. */
+export function firstInTab(what: string): boolean {
+  if (seenHere.has(what)) return false;
+  try {
+    const key = `ytpp-once-${what}`;
+    if (sessionStorage.getItem(key)) return false;
+    sessionStorage.setItem(key, '1');
+  } catch {
+    seenHere.add(what);
+  }
+  return true;
+}

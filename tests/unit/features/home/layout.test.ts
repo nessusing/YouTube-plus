@@ -96,4 +96,20 @@ describe('rows before a section', () => {
     layout.apply(undefined);
     expect(orders()).toEqual(['', '', '', '', '']);
   });
+
+  it('F-26-AC1 turned off on another page: the home page kept behind it is put back too', async () => {
+    const contents = tag('div');
+    contents.id = 'contents';
+    contents.append(tag('ytd-rich-item-renderer'), tag('ytd-rich-section-renderer'), tag('ytd-rich-item-renderer'));
+    document.querySelector('ytd-rich-grid-renderer')!.replaceChildren(contents);
+    layout.apply({ ...s, perRow: 3 });
+    await frame();
+    expect(orders()).toEqual(['0', '2', '1']);
+    document.querySelector('ytd-browse')!.setAttribute('hidden', '');
+    history.replaceState({}, '', '/watch?v=x');
+    document.dispatchEvent(new Event('yt-navigate-finish'));
+    await frame();
+    layout.apply(undefined);
+    expect(orders()).toEqual(['', '', '']);
+  });
 });

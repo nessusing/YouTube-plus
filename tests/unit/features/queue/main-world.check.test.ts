@@ -27,6 +27,14 @@ describe('the check on entering the takeover', () => {
     call('setTakeover', { decision: 'take', label: 'x', listId: 'PLq' });
     await vi.advanceTimersByTimeAsync(60_000);
     expect(checks()).toHaveLength(1);
+    // On to a watch page: the player the home page did not have is looked at too, once.
+    document.body.insertAdjacentHTML('beforeend', '<div id="movie_player"></div>');
+    Object.assign(document.getElementById('movie_player')!, { getPlaylist: () => [], getPlaylistId: () => '' });
+    for (let i = 0; i < 2; i++) {
+      document.dispatchEvent(new Event('yt-navigate-finish'));
+      await vi.advanceTimersByTimeAsync(60_000);
+    }
+    expect(checks().slice(1)).toMatchObject([{ missing: ['#movie_player.playVideoAt'], absent: [] }]);
     vi.useRealTimers();
   });
 });

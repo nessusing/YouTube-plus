@@ -35,9 +35,12 @@ export async function setup(init: {
   lists?: Record<string, string[]>;
   before?: (yt: FakeYouTube) => void;
   start?: boolean;
+  /** The page was reloaded: what the tab remembers stays. */
+  sameTab?: boolean;
 } = {}): Promise<Harness> {
   current?.ctl.dispose();
   fakeBrowser.reset();
+  if (!init.sameTab) sessionStorage.clear();
   setLang('en');
   toasts.length = 0;
   setVisibility(true);

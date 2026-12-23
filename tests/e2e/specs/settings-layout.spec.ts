@@ -99,8 +99,10 @@ for (const scheme of ['dark', 'light'] as const) {
       await expect(input).toBeVisible();
       /** Set without a change event, so nothing is saved; read once the knob has slid. */
       const look = async (checked: boolean) => {
-        await input.evaluate((i: HTMLInputElement, v) => void (i.checked = v), checked);
-        await page.waitForTimeout(400);
+        await input.evaluate(async (i: HTMLInputElement, v) => {
+          i.checked = v;
+          await Promise.all(i.getAnimations({ subtree: true }).map((a) => a.finished));
+        }, checked);
         return input.evaluate((i) => {
           const bar = getComputedStyle(i);
           const knob = getComputedStyle(i, '::after');

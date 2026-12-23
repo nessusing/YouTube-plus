@@ -4,6 +4,7 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import { expect, test } from '../support/fixtures';
 import { VIDEOS } from '../support/env';
+import { enterFullscreen, inClosedShadow } from '../support/ui';
 import { lastToast, serviceWorker, waitForVideo } from '../support/yt';
 
 /** The options page's Preview: a message to this tab (core/notify.ts NOTIFY_PREVIEW). */
@@ -20,23 +21,17 @@ async function preview(ctx: BrowserContext, page: Page): Promise<void> {
 test('F-02-AC6 in fullscreen: the notice shows inside the fullscreen player, on screen', async ({ page, open, ctx }) => {
   await open(`/watch?v=${VIDEOS.a}`);
   await waitForVideo(page, VIDEOS.a);
-  await page.locator('#movie_player .ytp-fullscreen-button').click();
-  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  await enterFullscreen(page);
   try {
     await preview(ctx, page);
     await expect.poll(() => lastToast(page)).toContain('YouTube+');
-    const where = await page.evaluate(() => {
-      const host = document.querySelector('ytpp-notify')!;
-      const fs = document.fullscreenElement!;
-      const r = host.getBoundingClientRect();
-      return { inside: fs.contains(host), left: r.left, bottom: r.bottom, w: innerWidth, h: innerHeight };
-    });
-    expect(where.inside, 'inside the fullscreen element').toBe(true);
-    expect(where.left).toBeGreaterThan(0);
-    expect(where.left).toBeLessThan(where.w);
-    expect(where.bottom).toBeGreaterThan(where.h / 2);
-    expect(where.bottom).toBeLessThanOrEqual(where.h);
-    await page.screenshot({ path: test.info().outputPath('fullscreen-notice.png') });
+    expect(await page.evaluate(() => document.fullscreenElement!.contains(document.querySelector('ytpp-notify'))), 'inside the fullscreen element').toBe(true);
+    // The notice itself (its host is only a point), once it has slid in.
+    const { w, h } = await page.evaluate(() => ({ w: innerWidth, h: innerHeight }));
+    await expect.poll(async () => {
+      const b = await inClosedShadow(page, 'ytpp-notify', '.newest');
+      return !!b && b.w > 0 && b.x >= 0 && b.x + b.w <= w && b.y > h / 2 && b.y + b.h <= h;
+    }, { message: 'all of it on screen, in the lower half' }).toBe(true);
   } finally {
     await page.evaluate(() => document.exitFullscreen().catch(() => {}));
   }
@@ -56,8 +51,7 @@ const edges = (page: Page) => page.evaluate(() => {
 test('F-02-AC6 in fullscreen: above the control bar while it shows, back to the bottom once it hides', async ({ page, open, ctx }) => {
   await open(`/watch?v=${VIDEOS.a}`);
   await waitForVideo(page, VIDEOS.a);
-  await page.locator('#movie_player .ytp-fullscreen-button').click();
-  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  await enterFullscreen(page);
   try {
     // Controls up: the pointer moves over the player.
     await page.mouse.move(400, 300);

@@ -48,7 +48,9 @@ test('F-05-AC13 edited in another tab: caught up when this tab comes back', asyn
   await expect.poll(() => playButton(page).count()).toBe(3);
   await lists.edit(account.helper, id, [{ action: 'ACTION_ADD_VIDEO', addedVideoId: VIDEOS.d }, { action: 'ACTION_ADD_VIDEO', addedVideoId: VIDEOS.e }]);
   await lists.remove(account.helper, id, VIDEOS.b);
-  await account.helper.waitForTimeout(8000);
+  // Reads must show the edits, and this tab's last read must be over 5 s old, or coming back reads nothing (RECHECK_MS in controller.ts).
+  await expect.poll(() => lists.videos(id), { timeout: 30_000 }).toEqual([VIDEOS.a, VIDEOS.c, VIDEOS.d, VIDEOS.e]);
+  await page.waitForTimeout(5500);
   // Nothing tells this tab; it catches up when the user comes back to it.
   expect(await playButton(page).count()).toBe(3);
   await comeBack(page);

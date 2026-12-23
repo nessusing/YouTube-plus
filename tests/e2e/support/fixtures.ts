@@ -1,7 +1,9 @@
 // Playwright fixtures: one Chromium with the extension and the signed-in
 // profile per run; a fresh tab per test; test lists from a pool kept between runs.
 
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { chromium, expect, test as base, type BrowserContext, type Page } from '@playwright/test';
 import { EXTENSION_DIR, LAUNCH_ARGS, PROFILE_DIR, WINDOW } from './env';
 import { extensionLang, pageLang, rpc, serviceWorker, setQueueProfile, setYouTubeLang, storageGet, storageSet, TestLists, waitForExtension, type Identity, type QueueProfile } from './yt';
@@ -22,20 +24,28 @@ interface TestFixtures {
 }
 
 interface WorkerFixtures {
+  /** Not signed in, in a new profile of its own (the `guest` project); `account`, `lists` and `setProfile` need the other. */
+  guest: boolean;
   ctx: BrowserContext;
   account: Account;
 }
 
 export const test = base.extend<TestFixtures, WorkerFixtures>({
-  ctx: [async ({}, use) => {
+  guest: [false, { scope: 'worker', option: true }],
+
+  ctx: [async ({ guest }, use, info) => {
     if (!existsSync(`${EXTENSION_DIR}/manifest.json`)) throw new Error(`no build at ${EXTENSION_DIR}: run wxt build (npm run test:e2e does)`);
-    if (!existsSync(PROFILE_DIR)) throw new Error(`no signed-in profile at ${PROFILE_DIR}: run npm run e2e:login first`);
-    const ctx = await chromium.launchPersistentContext(PROFILE_DIR, {
+    if (!guest && !existsSync(PROFILE_DIR)) throw new Error(`no signed-in profile at ${PROFILE_DIR}: run npm run e2e:login first`);
+    const profile = guest ? mkdtempSync(join(tmpdir(), 'ytpp-guest-')) : PROFILE_DIR;
+    const ctx = await chromium.launchPersistentContext(profile, {
       // The new headless mode ('chromium' channel) runs extensions.
       ...(WINDOW === 'headless' ? { headless: true, channel: 'chromium' } : { headless: false }),
       args: LAUNCH_ARGS,
       viewport: null,
     });
+    // An element that is not there fails its test in half a minute, not when the whole test times out (D-065).
+    ctx.setDefaultTimeout(30_000);
+    ctx.setDefaultNavigationTimeout(60_000);
     if (WINDOW === 'minimized') {
       const minimize = async (page: Page) => {
         const cdp = await ctx.newCDPSession(page);
@@ -48,10 +58,21 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     }
     // Each build starts with empty storage (EXTENSION_DIR): before any page, TL;DR off, or it asks Gemini about every thumbnail.
     if (!(await storageGet(ctx, 'sync', 'settings'))) await storageSet(ctx, 'sync', { settings: { features: { tldr: false } } });
-    await ctx.tracing.start({ screenshots: true, snapshots: true });
+    if (guest) {
+      await setYouTubeLang(ctx, 'en');
+      // A new install opens the settings page; out of the way before the first test.
+      const isOptions = (p: Page) => p.url().includes('/options.html');
+      await expect.poll(() => ctx.pages().some(isOptions), { message: 'the settings page opens on install' }).toBe(true);
+      for (const p of ctx.pages().filter(isOptions)) await p.close();
+    }
+    // Filming a page with a video playing takes three times the CPU of the rest, and DOM snapshots slow
+    // every step down. A failure starts a new worker, so its retry has both (D-065).
+    const again = info.workerIndex !== info.parallelIndex;
+    await ctx.tracing.start({ screenshots: again, snapshots: again });
     await use(ctx);
     await ctx.tracing.stop();
     await ctx.close();
+    if (guest) rmSync(profile, { recursive: true, force: true });
   }, { scope: 'worker' }],
 
   account: [async ({ ctx }, use) => {
@@ -78,12 +99,16 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
   }, { scope: 'worker' }],
 
   page: async ({ ctx }, use, info) => {
+    // YouTube remembers theater mode in the profile: a test that left it on would change every page after it.
+    await ctx.addCookies([{ name: 'wide', value: '0', domain: '.youtube.com', path: '/', secure: true, expires: Math.floor(Date.now() / 1000) + 365 * 86400 }]);
     await ctx.tracing.startChunk({ title: info.title });
     const page = await ctx.newPage();
     await use(page);
     const failed = info.status !== info.expectedStatus;
     await ctx.tracing.stopChunk(failed ? { path: info.outputPath('trace.zip') } : undefined);
     if (failed) {
+      const shot = await page.screenshot({ timeout: 10_000 }).catch(() => undefined);
+      if (shot) await info.attach('screenshot.png', { body: shot, contentType: 'image/png' });
       const log = await storageGet(ctx, 'local', 'log').catch(() => undefined);
       if (log) await info.attach('extension-log.json', { body: JSON.stringify(log, null, 2), contentType: 'application/json' });
     }
@@ -105,6 +130,8 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
   open: async ({ page }, use) => {
     await use(async (path) => {
       await page.goto(`https://www.youtube.com${path}`);
+      // The settings page the extension opens as it is loaded can lie over this one, and Chromium draws a covered page about once a second.
+      await page.bringToFront();
       await waitForExtension(page);
       return page;
     });

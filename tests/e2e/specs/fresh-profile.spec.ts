@@ -18,6 +18,9 @@ async function fresh(args: string[], use: (ctx: BrowserContext) => Promise<void>
     args: [...LAUNCH_ARGS.filter((a) => !a.startsWith('--lang=')), `--lang=${lang}`, ...args],
   });
   try {
+    // A new install opens the settings page by itself (background.ts, onInstalled). Wait for it: a page
+    // opened before it is left behind it, where Chromium hardly draws, and each click waits a second or two for a frame.
+    await expect.poll(() => ctx.pages().some((p) => p.url().includes('/options.html')), { message: 'the settings page opens on install' }).toBe(true);
     await use(ctx);
   } finally {
     await ctx.close();

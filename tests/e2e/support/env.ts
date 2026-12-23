@@ -52,6 +52,9 @@ export const VIDEOS = {
   e: 'OPf0YbXqDm0',
 };
 
+/** Someone else's public playlist, short and years old; replace it if it disappears. */
+export const PUBLIC_LIST = 'PLlaN88a7y2_oBUxLd3j23dkAFNtM-P24e';
+
 /**
  * The browser window while the suite runs (YTPP_E2E_WINDOW):
  * normal: an ordinary window; minimized: minimised as soon as it opens;

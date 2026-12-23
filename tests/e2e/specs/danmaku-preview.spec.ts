@@ -169,9 +169,9 @@ test.describe('the preview with a cached video', () => {
     const page = await openTab('card', { cardRows: 4 });
     try {
       await setField(page, 'Local: at most per minute', 2);
-      await expect(page.locator('.dm-left')).not.toContainText('over the per-minute limit 0');
+      await expect(page.locator('.dm-left')).toContainText(/over the per-minute limit [1-9]/);
       await setField(page, 'Long means more than', 1);
-      await expect(page.locator('.dm-left')).not.toContainText('too long 1 ·');
+      await expect(page.locator('.dm-left')).toContainText(/too long ([2-9]|\d{2,}) ·/);
       await page.getByLabel('Cut, ending in "…"').check();
       await expect(page.locator('.dm-left')).toContainText('too long 0');
     } finally {

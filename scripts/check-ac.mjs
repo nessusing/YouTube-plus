@@ -32,7 +32,7 @@ const unit = collect(new URL('vitest.mjs', import.meta.resolve('vitest/package.j
   'list', '--config', 'tests/vitest.config.ts', '--no-staticParse', '--json',
 ]);
 const e2e = collect(import.meta.resolve('@playwright/test/cli'), [
-  'test', '-c', 'tests/e2e/playwright.config.ts', '--project=e2e', '--list', '--reporter=json',
+  'test', '-c', 'tests/e2e/playwright.config.ts', '--project=e2e', '--project=guest', '--list', '--reporter=json',
 ]);
 
 function titles(suite) {

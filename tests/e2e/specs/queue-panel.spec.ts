@@ -3,7 +3,7 @@
 import { expect, test } from '../support/fixtures';
 import { VIDEOS } from '../support/env';
 import { addFromMenu, homeItems, miniInfo, miniRows, NATIVE_QUEUE_ITEM, OUR_ITEM, pickItem, related, startNativeQueue, toMini, toWatch } from '../support/ui';
-import { lastToast, panelData, panelRowsShown, playButton, player, waitForVideo } from '../support/yt';
+import { lastToast, panelData, panelRequests, panelRowsShown, playButton, player, waitForVideo } from '../support/yt';
 
 test('F-05-AC5 native mode: Add to queue in the miniplayer gives the native queue under it', async ({ page, open, setProfile }) => {
   await setProfile({ mode: 'native', removeWatched: true });
@@ -20,6 +20,11 @@ test('F-05-AC6 playlist mode, watching a video outside any list: Add shows the l
   await open(`/watch?v=${VIDEOS.a}`);
   await waitForVideo(page, VIDEOS.a);
   const before = await player(page);
+  await page.evaluate(() => {
+    const w = window as unknown as { navs: number };
+    w.navs = 0;
+    document.addEventListener('yt-navigate-start', () => w.navs++);
+  });
   const item = await pickItem(related(page), [VIDEOS.a, VIDEOS.b, VIDEOS.c]);
   const { label, videoId } = await addFromMenu(page, item);
   expect(label).toMatch(OUR_ITEM);
@@ -29,7 +34,9 @@ test('F-05-AC6 playlist mode, watching a video outside any list: Add shows the l
   const after = await player(page);
   expect(after.playlistId).toBe(id);
   expect(after.videoId).toBe(VIDEOS.a);
-  expect(after.time).toBeGreaterThanOrEqual(before.time); // kept playing, no reload
+  expect(after.time).toBeGreaterThanOrEqual(before.time); // kept playing
+  // Neither a page change inside YouTube nor a reload (then there is no count).
+  expect(await page.evaluate(() => (window as unknown as { navs?: number }).navs)).toBe(0);
   await expect.poll(() => playButton(page).count()).toBe(3);
   expect(await lists.videos(id)).toEqual([VIDEOS.b, VIDEOS.c, videoId]);
 });
@@ -49,16 +56,17 @@ test('F-05-AC6 playlist mode, a single video in the miniplayer: Add shows the li
 });
 
 test('F-05-AC6 playlist mode, another list playing: Add leaves its panel alone', async ({ page, open, lists, setProfile }) => {
-  const mine = await lists.create([VIDEOS.b], 'mine');
-  const other = await lists.create([VIDEOS.a, VIDEOS.c], 'other');
+  const [mine, other] = await Promise.all([lists.create([VIDEOS.b], 'mine'), lists.create([VIDEOS.a, VIDEOS.c], 'other')]);
   await setProfile({ mode: 'playlist', listId: mine, listName: 'x', removeWatched: true });
   await open(`/watch?v=${VIDEOS.a}&list=${other}`);
   await waitForVideo(page, VIDEOS.a);
   await expect.poll(async () => (await panelData(page)).playlistId).toBe(other);
   const item = await pickItem(related(page), [VIDEOS.a, VIDEOS.b, VIDEOS.c]);
+  const asked = panelRequests(page, mine);
   const { videoId } = await addFromMenu(page, item);
   await expect.poll(() => lists.videos(mine)).toEqual([VIDEOS.b, videoId]);
   await page.waitForTimeout(3000);
+  expect(asked).toEqual([]);
   expect(await panelData(page)).toEqual({ playlistId: other, videoIds: [VIDEOS.a, VIDEOS.c] });
   expect((await player(page)).playlistId).toBe(other);
 });

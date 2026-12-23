@@ -141,6 +141,16 @@ test.describe('pop-out (F-11)', () => {
       await expect.poll(async () => (await pipState(page)).popped).toBe(false);
     });
 
+    // Here, still in the miniplayer, where the shortcut has just worked both ways.
+    await test.step('shortcut cleared: Shift+I does nothing', async () => {
+      await setPipShortcut(ctx, '');
+      await page.waitForTimeout(500);
+      await page.keyboard.press('Shift+I');
+      await page.waitForTimeout(1500);
+      expect.soft((await pipState(page)).popped).toBe(false);
+      await setPipShortcut(ctx, 'Shift+I');
+    });
+
     await test.step('Esc closes the miniplayer: the PiP window goes too', async () => {
       if (!(await escClosesMini(page))) return;
       await opens(ctx, () => page.keyboard.press('Shift+I'));
@@ -148,17 +158,6 @@ test.describe('pop-out (F-11)', () => {
       await page.bringToFront();
       await page.keyboard.press('Escape');
       await expect.poll(async () => (await pipState(page)).mini).toBe(false);
-      expect.soft((await pipState(page)).popped).toBe(false);
-    });
-
-    await test.step('shortcut cleared: Shift+I does nothing', async () => {
-      await page.goto(`https://www.youtube.com/watch?v=${VIDEOS.b}`);
-      await expect.poll(async () => (await pipState(page)).t ?? 0, { timeout: 30_000 }).toBeGreaterThan(1);
-      await toMini(page);
-      await setPipShortcut(ctx, '');
-      await page.waitForTimeout(500);
-      await page.keyboard.press('Shift+I');
-      await page.waitForTimeout(1500);
       expect.soft((await pipState(page)).popped).toBe(false);
     });
   });

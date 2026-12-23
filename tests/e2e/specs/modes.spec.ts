@@ -5,7 +5,7 @@
 import { expect, test } from '../support/fixtures';
 import { VIDEOS } from '../support/env';
 import { addFromMenu, closeMenu, homeItems, miniInfo, miniRows, NATIVE_QUEUE_ITEM, openMenu, OUR_ITEM, pickItem, related, startNativeQueue, toMini } from '../support/ui';
-import { lastToast, playButton, player, seekToEnd, waitForVideo, type QueueProfile } from '../support/yt';
+import { lastToast, panelRequests, playButton, player, type QueueProfile, seekToEnd, waitForVideo } from '../support/yt';
 
 const SWITCHED_PLAYLIST = 'Switched to playlist mode; reload the page for it to take full effect';
 const SWITCHED_NATIVE = 'Switched to YouTube\'s own queue; reload the page for it to take full effect';
@@ -43,9 +43,11 @@ test.describe('native → playlist', () => {
     const queue = await startNativeQueue(page, VIDEOS.a);
     await setProfile({ ...p, mode: 'playlist' });
     await expect.poll(() => lastToast(page)).toBe(SWITCHED_PLAYLIST);
+    const asked = panelRequests(page, id);
     const { videoId } = await addFromMenu(page, await pickItem(homeItems(page), [...queue, VIDEOS.b]));
     await expect.poll(() => lists.videos(id)).toEqual([VIDEOS.b, videoId]);
-    await page.waitForTimeout(4000);
+    await page.waitForTimeout(3000);
+    expect(asked).toEqual([]);
     expect(await miniInfo(page)).toMatch(/1 \/ 3/);
     expect(await miniRows(page)).toEqual(queue);
   });
@@ -88,9 +90,11 @@ test.describe('playlist → native', () => {
     await waitForVideo(page, VIDEOS.zoo);
     await setProfile({ ...p, mode: 'native' });
     await expect(playButton(page).host).toHaveCount(0);
+    const edits = lists.editsFrom(page);
     await seekToEnd(page, 3);
     await waitForVideo(page, VIDEOS.a); // YouTube's own autoplay
-    await page.waitForTimeout(8000);
+    await page.waitForTimeout(4000);
+    expect(edits).toEqual([]);
     expect(await lists.videos(id)).toEqual([VIDEOS.zoo, VIDEOS.a]);
   });
 });
@@ -104,7 +108,7 @@ test.describe('switching quickly', () => {
     await waitForVideo(page, VIDEOS.a);
     await setProfile({ ...p, mode: 'playlist' });
     await setProfile({ ...p, mode: 'native' });
-    await page.waitForTimeout(5000);
+    await page.waitForTimeout(3000);
     await expect(playButton(page).host).toHaveCount(0);
     expect(await queueLabel(page, related(page))).toMatch(NATIVE_QUEUE_ITEM);
   });
@@ -118,7 +122,7 @@ test.describe('switching quickly', () => {
     await expect.poll(() => playButton(page).count()).toBe(2);
     await setProfile({ ...p, mode: 'native' });
     await setProfile({ ...p, mode: 'playlist' });
-    await page.waitForTimeout(5000);
+    await page.waitForTimeout(3000);
     expect(await playButton(page).count()).toBe(2);
     expect(await queueLabel(page, related(page))).toMatch(OUR_ITEM);
     expect((await player(page)).playlistId).toBeUndefined();

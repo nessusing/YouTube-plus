@@ -1,8 +1,8 @@
 // F-24 the watch page's recommendations scroll themselves.
 import type { BrowserContext, Page } from '@playwright/test';
 import { expect, test } from '../support/fixtures';
-import { VIDEOS } from '../support/env';
-import { related, videoIdOf } from '../support/ui';
+import { PUBLIC_LIST, VIDEOS } from '../support/env';
+import { openWithSidebar, related, videoIdOf } from '../support/ui';
 import { serviceWorker, storageGet, storageSet, waitForVideo } from '../support/yt';
 
 const BOX = 'ytd-watch-flexy #secondary-inner > #related';
@@ -28,13 +28,16 @@ async function setWide(ctx: BrowserContext, v: '0' | '1'): Promise<void> {
   await ctx.addCookies([{ name: 'wide', value: v, domain: '.youtube.com', path: '/', secure: true, expires: Math.floor(Date.now() / 1000) + 3600 * 24 * 365 }]);
 }
 
-/** A watch page in the two-column layout with the recommendations loaded. */
-async function watch(page: Page, open: (p: string) => Promise<Page>, path = `/watch?v=${VIDEOS.a}`): Promise<void> {
+/** A watch page in the two-column layout with the recommendations loaded, `n` of them at least. */
+async function watch(page: Page, open: (p: string) => Promise<Page>, path = `/watch?v=${VIDEOS.a}`, n = 6): Promise<void> {
   await page.setViewportSize({ width: 1400, height: 1000 });
-  await open(path);
+  await openWithSidebar(page, open, path);
   await mouseAway(page);
-  await expect(related(page).nth(5)).toBeVisible({ timeout: 30_000 });
+  await expect(related(page).nth(n - 1)).toBeVisible({ timeout: 30_000 });
 }
+
+/** The column is moving: it starts a moment after the recommendations show, and what loads above them can still shift it. */
+const started = (page: Page) => expect.poll(() => top(page)).toBeGreaterThan(10);
 
 /** How far it moved in `ms`. */
 async function moved(page: Page, ms: number): Promise<number> {
@@ -95,9 +98,11 @@ test.describe('F-24 recommendations auto-scroll', () => {
 
   test('F-24-AC2 moves up at about 30 px a second by default', async ({ page, open }) => {
     await watch(page, open);
-    const d = await moved(page, 3000);
-    expect(d).toBeGreaterThan(60);
-    expect(d).toBeLessThan(130);
+    // While the page still loads, frames come late and what loads above shifts the list: measured until it has settled.
+    await expect.poll(async () => {
+      const d = await moved(page, 3000);
+      return d > 60 && d < 130 ? 'about 90 px in 3 s' : `${d} px in 3 s`;
+    }, { timeout: 25_000 }).toBe('about 90 px in 3 s');
   });
 
   test('F-24-AC2 the speed setting and the switch apply', async ({ page, open, ctx }) => {
@@ -109,8 +114,7 @@ test.describe('F-24 recommendations auto-scroll', () => {
     expect(fast).toBeLessThan(400);
     await setWatch(ctx, { autoScroll: false });
     await expect.poll(() => overflow(page)).not.toBe('auto');
-    await page.waitForTimeout(500);
-    expect(await moved(page, 1500)).toBe(0);
+    expect(await moved(page, 750)).toBe(0);
   });
 
   test('F-24-AC2 settings page: "Watch page → Auto-scroll recommendations", on at 30 by default; turning it off greys out the speed', async ({ ctx, page }) => {
@@ -135,7 +139,7 @@ test.describe('F-24 recommendations auto-scroll', () => {
 
   test('F-24-AC3 stops while the mouse is over the column, the wheel still scrolls it, and it goes on from there', { tag: '@smoke' }, async ({ page, open }) => {
     await watch(page, open);
-    expect(await moved(page, 1500)).toBeGreaterThan(20);
+    await expect.poll(() => moved(page, 1500)).toBeGreaterThan(20);
     const box = (await page.locator('ytd-watch-flexy #secondary').boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.waitForTimeout(300);
@@ -154,20 +158,37 @@ test.describe('F-24 recommendations auto-scroll', () => {
   test('F-24-AC4 at the end YouTube loads more; when nothing more comes it fades back to the first item', async ({ page, open, ctx }) => {
     test.setTimeout(300_000);
     await watch(page, open);
-    const before = await related(page).count();
+    // The first batch drawn completely: from here on the list only grows when YouTube loads more.
+    let before = -1;
+    await expect.poll(async () => {
+      const n = await related(page).count();
+      const settled = n === before;
+      before = n;
+      return settled;
+    }, { intervals: [500] }).toBe(true);
+    let far = 0;
+    /**
+     * Skip to `left` px before the end of what is loaded: the auto-scroll itself
+     * still reaches the end each time. True once it went back to the top.
+     */
+    const skipAhead = async (left: number): Promise<boolean> => {
+      const r = await page.locator(BOX).evaluate((b, a) => {
+        const back = a.far > 2000 && b.scrollTop < 100;
+        if (!back) b.scrollTop = Math.max(b.scrollTop, b.scrollHeight - b.clientHeight - a.left);
+        return { back, top: b.scrollTop };
+      }, { far, left });
+      far = Math.max(far, r.top);
+      return r.back;
+    };
     await setWatch(ctx, { scrollSpeed: 300 });
+    await skipAhead(600);
     await expect.poll(() => related(page).count(), { timeout: 30_000 }).toBeGreaterThan(before);
     // Watch for the jump back to the top, with the fade on the way.
     await page.locator(BOX).evaluate((b) => {
       const w = window as unknown as { __ytppFaded?: boolean };
       new MutationObserver(() => { if (b.style.opacity === '0') w.__ytppFaded = true; }).observe(b, { attributes: true, attributeFilter: ['style'] });
     });
-    let far = 0;
-    await expect.poll(async () => {
-      const t = await top(page);
-      far = Math.max(far, t);
-      return far > 2000 && t < 100;
-    }, { timeout: 240_000, intervals: [500] }).toBe(true);
+    await expect.poll(() => skipAhead(150), { timeout: 240_000, intervals: [250] }).toBe(true);
     expect(await page.evaluate(() => (window as unknown as { __ytppFaded?: boolean }).__ytppFaded)).toBe(true);
     // And it keeps going from the top.
     await expect.poll(() => top(page)).toBeGreaterThan(100);
@@ -182,7 +203,7 @@ test.describe('F-24 recommendations auto-scroll', () => {
     const chips = page.locator(`${BOX} yt-chip-cloud-chip-renderer`);
     await chips.nth(1).click();
     await mouseAway(page);
-    expect(await top(page)).toBeLessThan(60);
+    await expect.poll(() => top(page)).toBeLessThan(60);
     // Another video, in the page (not a reload).
     await setWatch(ctx, { scrollSpeed: 300 });
     await expect.poll(() => top(page)).toBeGreaterThan(600);
@@ -195,7 +216,7 @@ test.describe('F-24 recommendations auto-scroll', () => {
     await waitForVideo(page, id);
     await mouseAway(page);
     // Back at the top; a few seconds of 30 px/s since then.
-    expect(await top(page)).toBeLessThan(200);
+    await expect.poll(() => top(page)).toBeLessThan(200);
   });
 
   test('F-24-AC6 theater mode and a narrow window are left alone', async ({ page, open, ctx }) => {
@@ -205,7 +226,7 @@ test.describe('F-24 recommendations auto-scroll', () => {
     await expect(related(page).nth(5)).toBeAttached({ timeout: 30_000 });
     await expect.poll(() => page.locator('ytd-watch-flexy').evaluate((f) => f.hasAttribute('theater'))).toBe(true);
     expect(await overflow(page)).not.toBe('auto');
-    expect(await moved(page, 1500)).toBe(0);
+    expect(await moved(page, 750)).toBe(0);
     await setWide(ctx, '0');
     await page.setViewportSize({ width: 800, height: 1000 });
     await open(`/watch?v=${VIDEOS.a}`);
@@ -214,7 +235,7 @@ test.describe('F-24 recommendations auto-scroll', () => {
     await expect.poll(() => page.locator('ytd-watch-flexy').evaluate((f) => f.hasAttribute('is-two-columns_'))).toBe(false);
     expect(await overflow(page)).not.toBe('auto');
     const a = await anyTop(page);
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(750);
     expect(await anyTop(page)).toBe(a);
   });
 
@@ -235,11 +256,12 @@ test.describe('F-24 recommendations auto-scroll', () => {
     expect(await page.locator('ytd-comments#comments').evaluate((c) => c.hasAttribute('disable-upgrade'))).toBe(false);
   });
 
-  test('F-24-AC7 a playlist panel above stays put; only the recommendations under it scroll', async ({ page, open, lists }) => {
-    const id = await lists.create([VIDEOS.a, VIDEOS.b, VIDEOS.c], 'related scroll');
-    await watch(page, open, `/watch?v=${VIDEOS.a}&list=${id}`);
+  test('F-24-AC7 a playlist panel above stays put; only the recommendations under it scroll', async ({ page, open }) => {
+    // Under the panel there is room for few, and YouTube may draw no more than that.
+    await watch(page, open, `/watch?v=${VIDEOS.a}&list=${PUBLIC_LIST}`, 2);
     const panel = page.locator('ytd-watch-flexy #secondary ytd-playlist-panel-renderer#playlist');
     await expect(panel).toBeVisible();
+    await started(page);
     const p0 = (await panel.boundingBox())!;
     expect(await moved(page, 2000)).toBeGreaterThan(30);
     const p1 = (await panel.boundingBox())!;

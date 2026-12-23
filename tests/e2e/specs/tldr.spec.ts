@@ -31,7 +31,7 @@ test.afterEach(async ({ ctx }) => {
   for (const id of [VIDEOS.a, VIDEOS.zoo]) await storageRemove(ctx, 'local', CACHE(id));
 });
 
-test('F-03-AC1 F-03-AC2 an icon on every thumbnail, just above the duration, right edges lined up', { tag: '@smoke' }, async ({ page, open, lists }) => {
+test('F-03-AC1 F-03-AC2 F-01-AC9 an icon on every thumbnail, just above the duration, right edges lined up; pointing at one: YouTube-style tooltip, no native one', { tag: '@smoke' }, async ({ page, open, lists }) => {
   const id = await lists.create([VIDEOS.a, VIDEOS.zoo], 'tldr-icons');
   await open(`/playlist?list=${id}`);
   for (const v of [VIDEOS.a, VIDEOS.zoo]) {
@@ -45,12 +45,6 @@ test('F-03-AC1 F-03-AC2 an icon on every thumbnail, just above the duration, rig
       return Math.abs(i!.right - b!.right) <= 2 && i!.bottom <= b!.top + 1 && b!.top - i!.bottom <= 6;
     }, { message: `icon of ${v} above its duration` }).toBe(true);
   }
-});
-
-test('F-01-AC9 pointing at an icon: YouTube-style tooltip, no native one', async ({ page, open, lists }) => {
-  const id = await lists.create([VIDEOS.zoo], 'tldr-tip');
-  await open(`/playlist?list=${id}`);
-  await expect(iconOf(page, VIDEOS.zoo)).toHaveCount(1, { timeout: 20_000 });
   await iconOf(page, VIDEOS.zoo).hover();
   await expect.poll(() => pageTip(page)).toContain('TL;DR');
   expect(await iconOf(page, VIDEOS.zoo).evaluate((h) => h.shadowRoot!.querySelector('button')!.title)).toBe('');

@@ -58,7 +58,9 @@ test('F-27-AC2 F-27-AC3 F-27-AC4 a video\'s ⋮ menu adds it to the list, once; 
   await expect.poll(() => lastToast(page)).toBe('Already in Digest later');
   await expect.poll(() => lists.videos(id)).toEqual([videoId]);
 
-  const reports = await openReports(ctx);
+  // The top bar button opens the page.
+  const [reports] = await Promise.all([ctx.waitForEvent('page'), button(page).click()]);
+  await reports.waitForURL(/\/reports\.html/);
   await reports.locator('#tab-queue').click();
   await expect(reports.locator('#list .row')).toHaveCount(1);
   await expect(reports.locator('#list .row strong')).not.toHaveText(videoId);
@@ -73,7 +75,7 @@ test('F-27-AC2 F-27-AC3 F-27-AC4 a video\'s ⋮ menu adds it to the list, once; 
 test('F-01-AC9 F-27-AC4 the top bar button has its tooltip on the watch page too, where the recommendations scroll by themselves', async ({ page, open }) => {
   await open(`/watch?v=${VIDEOS.a}`);
   await expect(button(page)).toHaveCount(1);
-  await page.waitForTimeout(3000); // the column is moving by then
+  await expect.poll(() => page.locator('ytd-watch-flexy #secondary-inner > #related').evaluate((e) => e.scrollTop), { message: 'the column is moving' }).toBeGreaterThan(0);
   await button(page).hover();
   await page.waitForTimeout(800);
   expect(await pageTip(page)).toMatch(/^Digest later/);
@@ -84,11 +86,13 @@ test('F-27-AC2 a ⋮ menu opened the moment the page shows has the entry too', a
   await expect(button(page)).toHaveCount(1);
   const more = related(page).first().getByRole('button', { name: 'More actions' });
   await more.waitFor();
-  const at = (await more.boundingBox())!;
-  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
-  // Too early even for YouTube, the click does nothing: then there is no menu to check.
   const first = page.locator('ytd-popup-container yt-list-item-view-model').filter({ visible: true }).first();
-  test.skip(!(await first.waitFor({ timeout: 5000 }).then(() => true, () => false)), 'YouTube did not open the menu this early');
+  // Too early even for YouTube, a click does nothing: click on until the first menu it opens.
+  await expect(async () => {
+    const at = (await more.boundingBox())!;
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+    await expect(first).toBeVisible({ timeout: 700 });
+  }).toPass({ timeout: 20_000, intervals: [0] });
   await expect(item(page)).toHaveCount(1);
 });
 

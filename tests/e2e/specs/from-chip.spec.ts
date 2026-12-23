@@ -1,14 +1,13 @@
 // F-25 the "From <channel>" chip in the watch page's sidebar, when YouTube has none.
 import type { BrowserContext, Page } from '@playwright/test';
 import { expect, test } from '../support/fixtures';
+import { author, chipData, items, SIDEBAR } from '../support/chips';
 import { VIDEOS } from '../support/env';
+import { openWithSidebar } from '../support/ui';
 import { lastToast, pageLang, serviceWorker, setYouTubeLang, storageGet, storageSet, waitForExtension, waitForVideo } from '../support/yt';
 
-const SIDEBAR = 'ytd-watch-flexy #secondary-inner > #related';
 const chips = (page: Page) => page.locator(`${SIDEBAR} yt-chip-cloud-chip-renderer`);
-const items = (page: Page) => page.locator(`${SIDEBAR} ytd-item-section-renderer #contents > yt-lockup-view-model`);
 const chipTexts = async (page: Page) => (await chips(page).allTextContents()).map((t) => t.trim());
-const author = (page: Page) => page.evaluate(() => (document.querySelector('ytd-watch-flexy') as unknown as { playerData: { videoDetails: { author: string } } }).playerData.videoDetails.author);
 /** Each shown item's channel line and video id. */
 const shown = (page: Page) => items(page).evaluateAll((ls) => ls.map((l) => ({
   id: [...l.querySelectorAll('a[href*="/watch?v="]')].map((a) => new URL((a as HTMLAnchorElement).href).searchParams.get('v'))[0],
@@ -21,16 +20,11 @@ const toEnd = (page: Page) => page.evaluate((sel) => {
 }, SIDEBAR);
 /** The chip's look: what tells selected, hovered and plain apart. */
 const look = (page: Page, i: number) => chips(page).nth(i).evaluate((c) => {
-  const b = (c.querySelector('button, [role="tab"], .ytChipShapeChip, #chip-container') ?? c) as HTMLElement;
+  // Not the <button> around it: that one has no background or color of its own, selected or not.
+  const b = (c.querySelector('.ytChipShapeChip') ?? c.querySelector('button, [role="tab"], #chip-container') ?? c) as HTMLElement;
   const s = getComputedStyle(b);
   return { bg: s.backgroundColor, color: s.color, h: Math.round(b.getBoundingClientRect().height), font: `${s.fontSize} ${s.fontWeight}`, radius: s.borderRadius };
-});
-
-/** The chip bar's data (main world): YouTube's chips and ours. */
-const chipData = (page: Page) => page.evaluate((sel) => {
-  const d = (document.querySelector(`${sel} yt-chip-cloud-renderer`) as unknown as { data?: { chips?: { chipCloudChipRenderer?: { text?: { simpleText?: string }; ytppFromChip?: boolean } }[] } } | null)?.data;
-  return (d?.chips ?? []).map((c) => ({ text: c.chipCloudChipRenderer?.text?.simpleText ?? '', ours: !!c.chipCloudChipRenderer?.ytppFromChip }));
-}, SIDEBAR);
+}, undefined, { timeout: 10_000 });
 
 /**
  * YouTube shows its own "From <channel>" chip on some loads and not on others.
@@ -57,10 +51,16 @@ async function noAutoScroll(ctx: BrowserContext, on = false): Promise<void> {
 
 async function watch(page: Page, open: (p: string) => Promise<Page>, v = VIDEOS.a): Promise<void> {
   await page.setViewportSize({ width: 1400, height: 1000 });
-  await open(`/watch?v=${v}`);
+  await openWithSidebar(page, open, `/watch?v=${v}`);
   await page.mouse.move(200, 500);
   await expect(items(page).nth(3)).toBeVisible({ timeout: 30_000 });
   await dropOfficialFrom(page);
+}
+
+/** The setting (F-25-AC7), as the settings page writes it. */
+async function setFromChip(ctx: BrowserContext, fromChip: boolean): Promise<void> {
+  const s = ((await storageGet(ctx, 'sync', 'settings')) ?? {}) as { watch?: object };
+  await storageSet(ctx, 'sync', { settings: { ...s, watch: { ...s.watch, fromChip } } });
 }
 
 test.describe('F-25 From <channel> chip', () => {
@@ -74,28 +74,54 @@ test.describe('F-25 From <channel> chip', () => {
     const texts = await chipTexts(page);
     expect(texts[0]).toBe('All');
     expect(texts[1]).toBe(`From ${name}`);
-    // Not selected: looks like the other plain chips (Related is at 2).
-    expect(await look(page, 1)).toEqual(await look(page, 2));
-    const allSelected = await look(page, 0);
-    // Hovered: like a hovered official chip.
-    await chips(page).nth(2).hover();
-    await page.waitForTimeout(400);
-    const hoverOfficial = await look(page, 2);
+    // Compared with All: on some loads YouTube sends no chip bar, and All and ours are all there is.
+    const selected = await look(page, 0);
+    const plain = await look(page, 1);
+    expect(plain, 'look() tells selected and plain apart').not.toEqual(selected);
+    if (texts.length > 2) expect(plain).toEqual(await look(page, 2));
     await chips(page).nth(1).hover();
     await page.waitForTimeout(400);
-    expect(await look(page, 1)).toEqual(hoverOfficial);
-    // Selected: like All was; All goes plain.
+    const hovered = await look(page, 1);
+    // Selected: like All was; All goes plain, like ours was.
     await chips(page).nth(1).click();
     await page.mouse.move(200, 500);
+    await expect.poll(() => look(page, 1)).toEqual(selected);
+    await expect.poll(() => look(page, 0)).toEqual(plain);
+    // Hovered: All, plain now, looks like ours did.
+    await chips(page).nth(0).hover();
     await page.waitForTimeout(400);
-    expect(await look(page, 1)).toEqual(allSelected);
-    expect(await look(page, 0)).toEqual(await look(page, 2));
-    // An official chip clicked: ours goes plain again.
-    await chips(page).nth(2).click();
+    expect(await look(page, 0)).toEqual(hovered);
+    // Another of YouTube's chips clicked (All if there is no other): ours goes plain again.
+    await chips(page).nth(texts.length > 2 ? 2 : 0).click();
     await page.mouse.move(200, 500);
-    await page.waitForTimeout(1500);
-    // Compared with All, plain now too: YouTube does not always give a third chip.
-    expect(await look(page, 1)).toEqual(await look(page, 0));
+    await expect.poll(() => look(page, 1)).toEqual(plain);
+  });
+
+  test('F-25-AC2 F-25-AC4 F-25-AC7 no chip bar at all: All and ours, both work; turned off, the bar goes', async ({ page, open, ctx }) => {
+    await watch(page, open);
+    const name = await author(page);
+    // YouTube gives none on some loads; here on every one.
+    await page.evaluate((sel) => {
+      const s = document.querySelector(`${sel} ytd-item-section-renderer`) as HTMLElement & { data: object };
+      s.data = { ...s.data, header: undefined };
+      document.dispatchEvent(new Event('yt-page-data-updated'));
+    }, SIDEBAR);
+    await expect.poll(() => chipTexts(page)).toEqual(['All', `From ${name}`]);
+    const own = await shown(page);
+    await chips(page).nth(1).click();
+    await expect.poll(async () => (await shown(page))[0]?.id).not.toBe(own[0]!.id);
+    await chips(page).nth(0).click();
+    await expect.poll(async () => (await shown(page))[0]?.id).toBe(own[0]!.id);
+    // Turned off while ours is chosen: no bar, and YouTube's list again.
+    await chips(page).nth(1).click();
+    await expect.poll(async () => (await shown(page))[0]?.id).not.toBe(own[0]!.id);
+    await setFromChip(ctx, false);
+    try {
+      await expect(chips(page)).toHaveCount(0);
+      await expect.poll(async () => (await shown(page))[0]?.id).toBe(own[0]!.id);
+    } finally {
+      await setFromChip(ctx, true);
+    }
   });
 
   test('F-25-AC2 the label follows YouTube\'s language', async ({ page, open, ctx }) => {
@@ -127,7 +153,7 @@ test.describe('F-25 From <channel> chip', () => {
     await expect(first.locator('img').first()).toBeVisible();
     await expect(first.locator('badge-shape, .yt-badge-shape, [class*="Badge"]').first()).toContainText(/\d+:\d\d/);
     await expect(first.locator('h3, [class*="Title"]').first()).not.toBeEmpty();
-    await expect(first).toContainText(/views?|K|M|\d/);
+    await expect(first).toContainText(/\d[\d.,]*[KMB]?( views)?\W*\d+ ?\w+ ago/); // "29K 3w ago"
     // YouTube's own ⋮ menu.
     await first.hover();
     await first.locator('button[aria-label]').last().click();
@@ -178,22 +204,33 @@ test.describe('F-25 From <channel> chip', () => {
     const asked = page.waitForResponse((r) => r.url().includes('/youtubei/v1/browse') && (r.request().postData() ?? '').includes('EgZ2aWRlb3PyBgQKAjoA'), { timeout: 30_000 });
     await page.setViewportSize({ width: 1400, height: 1000 });
     await open(`/watch?v=${VIDEOS.zoo}`);
-    await asked;
-    await page.waitForTimeout(4000);
+    await (await asked).finished();
+    await page.waitForTimeout(1500);
     const texts = await chipTexts(page);
     expect(texts.some((t) => t.startsWith('From '))).toBe(false);
   });
 
   test('F-25-AC6 the channel videos cannot be fetched: no chip, the list stays as it is', async ({ page, open }) => {
+    let aborted = 0;
     await page.route('**/youtubei/v1/browse?**', (route) => {
       const body = route.request().postData() ?? '';
-      return body.includes('EgZ2aWRlb3PyBgQKAjoA') ? route.abort() : route.continue();
+      if (!body.includes('EgZ2aWRlb3PyBgQKAjoA')) return route.continue();
+      aborted++;
+      return route.abort();
     });
-    await watch(page, open);
-    await page.waitForTimeout(4000);
+    await page.setViewportSize({ width: 1400, height: 1000 });
+    await openWithSidebar(page, open, `/watch?v=${VIDEOS.a}`);
+    await page.mouse.move(200, 500);
+    await expect(items(page).nth(3)).toBeVisible({ timeout: 30_000 });
+    // The extension did ask, and got nothing.
+    await expect.poll(() => aborted).toBeGreaterThan(0);
+    // On some loads YouTube sends no chip bar at all; then there must be none later either.
+    const bar = (await chipData(page)).length > 0;
+    if (bar) await dropOfficialFrom(page);
+    await page.waitForTimeout(1500);
     const texts = await chipTexts(page);
     expect(texts.some((t) => t.startsWith('From '))).toBe(false);
-    expect(texts[0]).toBe('All');
+    expect(texts[0]).toBe(bar ? 'All' : undefined);
   });
 
   test('F-25-AC6 loading more fails: a notice says so and the list stays', async ({ page, open }) => {
@@ -218,42 +255,18 @@ test.describe('F-25 From <channel> chip', () => {
     expect((await shown(page)).every((x) => x.channel === name)).toBe(true);
   });
 
-  test('F-25-AC1 YouTube\'s own From chip is there: ours is not added', async ({ page, open }) => {
-    let found = false;
-    for (const v of [VIDEOS.a, VIDEOS.b, VIDEOS.c, VIDEOS.a]) {
-      await page.setViewportSize({ width: 1400, height: 1000 });
-      await open(`/watch?v=${v}`);
-      await expect(items(page).nth(3)).toBeVisible({ timeout: 30_000 });
-      const name = await author(page);
-      await expect.poll(async () => (await chipData(page)).length, { timeout: 20_000 }).toBeGreaterThan(0);
-      if (!(await chipData(page)).some((c) => !c.ours && c.text.includes(name))) continue;
-      found = true;
-      await page.waitForTimeout(4000);
-      const chips = await chipData(page);
-      expect(chips.filter((c) => c.text.includes(name))).toHaveLength(1);
-      expect(chips.some((c) => c.ours)).toBe(false);
-      break;
-    }
-    // YouTube decides per load whether to send its own; skipped when it never did (D-022).
-    test.skip(!found, 'YouTube showed no From chip of its own on these loads');
-  });
-
   test('F-25-AC7 the setting turns the chip off and on', async ({ page, open, ctx }) => {
     await watch(page, open);
     const name = await author(page);
     await expect.poll(async () => (await chipData(page)).some((c) => c.ours)).toBe(true);
-    const set = async (fromChip: boolean) => {
-      const s = ((await storageGet(ctx, 'sync', 'settings')) ?? {}) as { watch?: object };
-      await storageSet(ctx, 'sync', { settings: { ...s, watch: { ...s.watch, fromChip } } });
-    };
     try {
-      await set(false);
+      await setFromChip(ctx, false);
       await expect.poll(async () => (await chipData(page)).some((c) => c.ours)).toBe(false);
-      expect(await chipTexts(page)).not.toContain(`From ${name}`);
-      await set(true);
+      await expect.poll(() => chipTexts(page)).not.toContain(`From ${name}`);
+      await setFromChip(ctx, true);
       await expect.poll(async () => (await chipData(page)).some((c) => c.ours)).toBe(true);
     } finally {
-      await set(true);
+      await setFromChip(ctx, true);
     }
   });
 

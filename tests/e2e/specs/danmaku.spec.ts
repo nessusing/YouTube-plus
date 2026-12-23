@@ -4,7 +4,7 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import { expect, test } from '../support/fixtures';
 import { VIDEOS } from '../support/env';
-import { toMini, toWatch } from '../support/ui';
+import { enterFullscreen, toMini, toWatch } from '../support/ui';
 import { player, serviceWorker, storageGet, storageRemove, storageSet, waitForVideo } from '../support/yt';
 
 const BTN = '#movie_player .ytpp-dm-btn';
@@ -94,7 +94,7 @@ async function noAd(page: Page): Promise<void> {
   await expect.poll(async () => (await player(page)).ad, { timeout: 90_000 }).toBe(false);
 }
 
-/** Paused at `t` (after any ad); one frame later the layer has drawn. */
+/** Paused at `t` (after any ad), and drawn there. */
 async function pauseAt(page: Page, t: number): Promise<void> {
   await noAd(page);
   await page.evaluate((t) => {
@@ -103,7 +103,8 @@ async function pauseAt(page: Page, t: number): Promise<void> {
     p.seekTo(t, true);
   }, t);
   await expect.poll(async () => Math.abs((await player(page)).time - t) < 0.3).toBe(true);
-  await page.waitForTimeout(300);
+  // A seek wakes the layer for the next frame (overlay.ts, WAKE_EVENTS): by the third it has drawn.
+  await page.evaluate(async () => { for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r)); });
 }
 
 async function openWatch(page: Page, open: (p: string) => Promise<Page>, videoId: string): Promise<void> {
@@ -121,6 +122,8 @@ async function navigate(page: Page, videoId: string): Promise<void> {
     }));
   }, videoId);
   await waitForVideo(page, videoId);
+  // Playing: until then YouTube can still start it from the beginning, over a pause or a seek.
+  await expect.poll(async () => { const p = await player(page); return !p.paused && p.time > 0; }).toBe(true);
 }
 
 async function showBar(page: Page): Promise<void> {
@@ -183,16 +186,17 @@ test.describe('comment danmaku', () => {
     expect(first.text).toContain('@e2e-s');
     expect(first.label).toBe('timestamp');
     expect(first.transform).toBe('translateY(0px)');
-    // Paused: it stays, on the same screen.
-    await page.waitForTimeout(1500);
-    expect((await card(page))?.transform).toBe('translateY(0px)');
 
     await pauseAt(page, 19);
     expect(await card(page)).toBeUndefined();
 
     // Late in the card the text has scrolled up to a later screen.
-    await pauseAt(page, 37);
-    expect((await card(page))?.transform).not.toBe('translateY(0px)');
+    await pauseAt(page, 38.2);
+    const late = (await card(page))!;
+    expect(late.transform).not.toBe('translateY(0px)');
+    // Paused: it stays, on the same screen (by the clock it would be gone at 0:40).
+    await page.waitForTimeout(2000);
+    expect((await card(page))?.transform).toBe(late.transform);
 
     // Seeking back replays it; seeking to under resumeMinSec (1.5 s) before its end does not show it.
     await pauseAt(page, 5);
@@ -226,8 +230,7 @@ test.describe('comment danmaku', () => {
     await openWatch(page, open, VIDEOS.a);
     await pauseAt(page, 22);
     await expectCard(page, 'everyone waits for');
-    await page.locator('#movie_player .ytp-fullscreen-button').click();
-    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+    await enterFullscreen(page);
     try {
       await showBar(page);
       await expectCard(page, 'everyone waits for');
@@ -273,7 +276,7 @@ test.describe('comment danmaku', () => {
     await page.evaluate(() => document.querySelector('.ytpp-e2e-caption')?.remove());
   });
 
-  test('F-19-AC1 a round avatar before the handle, on the card and flying; one that fails to load leaves no gap', async ({ page, open, ctx }) => {
+  test('F-19-AC1 a round avatar before the handle, on the card and flying; one that fails to load leaves no gap', { tag: '@smoke' }, async ({ page, open, ctx }) => {
     await seed(ctx, VIDEOS.a, [
       { id: 'av', text: '0:50 the one with a face next to its name', stamped: true, avatar: AVATAR_OK },
       { id: 'nf', text: '1:10 this face never loads, so no room for it', stamped: true, avatar: AVATAR_BROKEN },
@@ -427,12 +430,23 @@ test.describe('comment danmaku', () => {
     await expectCard(page, 'camera moves');
     const c = (await card(page))!;
     expect(c.label).toBe('AI 0.95');
-    // Every 2 s of the video: the hidden one never comes up.
-    for (let t = 1; t < 210; t += 2) {
-      await page.evaluate((t) => (document.querySelector('#movie_player') as HTMLElement & { seekTo(s: number, a: boolean): void }).seekTo(t, true), t);
-      await page.waitForTimeout(60);
-      expect((await card(page))?.text ?? '').not.toContain('subscribe to my channel');
-    }
+    // Every 2 s of the video: the hidden one never comes up. In one call: the round trips took longer than the looks.
+    const shown = await page.evaluate(async () => {
+      const p = document.querySelector('#movie_player') as HTMLElement & { seekTo(s: number, a: boolean): void };
+      const out: string[] = [];
+      for (let t = 1; t < 210; t += 2) {
+        p.seekTo(t, true);
+        await new Promise((r) => setTimeout(r, 60));
+        const c = p.querySelector('.ytpp-dm-layer')?.shadowRoot?.querySelector<HTMLElement>('.card:not(.measure)');
+        out.push(c && !c.hidden ? c.textContent ?? '' : '');
+      }
+      return out;
+    });
+    expect(shown.filter((text) => text.includes('subscribe to my channel'))).toEqual([]);
+    // The seeks were followed: Gemini's moment (1:00) came up at the looks from 1:01 on, not before.
+    const at = shown.findIndex((text) => text.includes('camera moves'));
+    expect(at).toBeGreaterThanOrEqual(30);
+    expect(at).toBeLessThan(33);
   });
 
   test('F-12-AC2 hidden in the miniplayer, back on the watch page', async ({ page, open, ctx }) => {

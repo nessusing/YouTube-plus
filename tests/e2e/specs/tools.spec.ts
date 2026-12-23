@@ -4,8 +4,8 @@
 // panel removes it (F-06).
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../support/fixtures';
-import { VIDEOS } from '../support/env';
-import { lastToast, panelData, player, waitForVideo } from '../support/yt';
+import { PUBLIC_LIST, VIDEOS } from '../support/env';
+import { lastToast, panelData, player, rpc, waitForVideo, type PlaylistData } from '../support/yt';
 
 const OURS = ['Clear all', 'Remove watched'];
 
@@ -87,13 +87,11 @@ test.describe('list page', () => {
   });
 
   test('F-06-AC1 a list we cannot edit: its ⋮ stays as YouTube made it', async ({ page, open }) => {
-    // Someone else's public list: the first playlist a search finds.
-    await open('/results?search_query=music+playlist&sp=EgIQAw%3D%3D');
-    const href = await page.locator('ytd-search a[href*="list=PL"]').first().getAttribute('href', { timeout: 30_000 });
-    const other = new URL(href!, 'https://www.youtube.com').searchParams.get('list')!;
-    await open(`/playlist?list=${other}`);
+    await open(`/playlist?list=${PUBLIC_LIST}`);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 30_000 });
-    await page.waitForTimeout(3000);
+    // The extension reads the list too, to tell whether we can edit it; it began before this read.
+    expect(await rpc<PlaylistData>(page, 'readPlaylist', PUBLIC_LIST)).toMatchObject({ exists: true, editable: false });
+    await page.waitForTimeout(1000);
     const texts = await openMenu(page, headerMore(page), false);
     for (const o of OURS) expect(texts).not.toContain(o);
   });
@@ -122,8 +120,7 @@ test.describe('panel beside the watch page', () => {
   });
 
   test('F-06-AC1 another list: its ⋮ stays as YouTube made it', async ({ page, open, lists, setProfile }) => {
-    const mine = await lists.create([VIDEOS.b], 'panel-mine');
-    const other = await lists.create([VIDEOS.a, VIDEOS.c], 'panel-other');
+    const [mine, other] = await Promise.all([lists.create([VIDEOS.b], 'panel-mine'), lists.create([VIDEOS.a, VIDEOS.c], 'panel-other')]);
     await setProfile({ mode: 'playlist', listId: mine, listName: 'x', removeWatched: true });
     await open(`/watch?v=${VIDEOS.a}&list=${other}`);
     await waitForVideo(page, VIDEOS.a);

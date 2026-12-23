@@ -4,7 +4,7 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import { expect, test } from '../support/fixtures';
 import { VIDEOS } from '../support/env';
-import { pickItem, related, toMini, videoIdOf } from '../support/ui';
+import { enterFullscreen, pickItem, related, toMini, videoIdOf } from '../support/ui';
 import { player, seekToEnd, storageGet, storageSet, waitForVideo } from '../support/yt';
 
 const BAR = '#movie_player .ytp-left-controls .ytpp-loop-bar';
@@ -73,7 +73,9 @@ test.describe('loop button', () => {
     await setPlayer(ctx, { loopButton: false });
     await open(`/watch?v=${VIDEOS.a}`);
     await waitForVideo(page, VIDEOS.a);
-    await page.waitForTimeout(1500);
+    // Back to top is on: the player's parts have been set up (features/player/index.ts apply(), all in one go).
+    await expect(page.locator('ytpp-back-to-top')).toBeAttached();
+    await page.waitForTimeout(500);
     expect(await page.locator('.ytpp-loop').count()).toBe(0);
   });
 
@@ -123,7 +125,9 @@ test.describe('loop button', () => {
     await page.locator(BAR).click();
     await expect.poll(() => loopOn(page)).toBe(true);
     await seekToEnd(page, 2);
-    await page.waitForTimeout(5000);
+    // Wrapped back to the start; a moment later it is still this video, playing.
+    await expect.poll(async () => (await player(page)).time, { timeout: 15_000 }).toBeLessThan(5);
+    await page.waitForTimeout(1000);
     const p = await player(page);
     expect(p.videoId).toBe(VIDEOS.zoo);
     expect(p.time).toBeLessThan(6);
@@ -159,8 +163,7 @@ test.describe('loop button', () => {
     await page.locator('#movie_player .ytp-size-button').click();
 
     await showBar(page);
-    await page.locator('#movie_player .ytp-fullscreen-button').click();
-    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+    await enterFullscreen(page);
     await page.waitForTimeout(800);
     await expectAligned(page);
     await page.locator(BAR).click();

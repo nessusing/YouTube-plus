@@ -102,30 +102,59 @@ export class TestLists {
 
   constructor(private helper: Page) {}
 
+  /** Enough lists that each rests for a few tests between two uses (fill() below). */
+  private static readonly POOL_MIN = 4;
+  /** When a test of this worker last gave each list back. */
+  private static usedAt = new Map<string, number>();
+  /** Taking a list goes one at a time: two create() calls together get two lists. */
+  private taking: Promise<unknown> = Promise.resolve();
+
   /** A private test list holding exactly these videos, in this order. `label` names it in errors. */
   async create(videoIds: string[], label = ''): Promise<string> {
-    const pool = await this.poolLists();
-    let id = pool.find((p) => !this.taken.has(p));
-    if (!id) {
-      id = await rpc<string>(this.helper, 'createPrivatePlaylist', `${POOL} ${pool.length + 1}`);
-      if (!id) throw new Error('playlist/create gave no playlist ID (YouTube may be limiting new playlists)');
-      pool.push(id);
-      // A new list reads as missing for a second or two (findings F16).
-      await expect.poll(async () => (await this.read(id!)).exists, { timeout: 15_000 }).toBe(true);
-    }
-    this.taken.add(id);
+    const next = this.taking.then(() => this.take());
+    this.taking = next.catch(() => {});
+    const id = await next;
     await this.fill(id, videoIds, label);
     return id;
   }
+
+  /** The free list used longest ago. The pool grows to POOL_MIN, and past it when none is free. */
+  private async take(): Promise<string> {
+    const pool = await this.poolLists();
+    const at = (id: string) => TestLists.usedAt.get(id) ?? 0;
+    const free = pool.filter((p) => !this.taken.has(p)).sort((a, b) => at(a) - at(b))[0];
+    // YouTube may be limiting new playlists: a small pool still does, only slower.
+    const id = free && pool.length >= TestLists.POOL_MIN ? free : await this.grow(pool).catch((e: unknown) => {
+      if (!free) throw e;
+      return free;
+    });
+    this.taken.add(id);
+    return id;
+  }
+
+  private async grow(pool: string[]): Promise<string> {
+    const id = await rpc<string>(this.helper, 'createPrivatePlaylist', `${POOL} ${pool.length + 1}`);
+    if (!id) throw new Error('playlist/create gave no playlist ID (YouTube may be limiting new playlists)');
+    pool.push(id);
+    // A new list reads as missing for a second or two (findings F16).
+    await expect.poll(async () => (await this.read(id)).exists, { timeout: 15_000 }).toBe(true);
+    return id;
+  }
+
+  /** Unused this long, a list reads as it is: twice the longest lag the extension allows for (READ_WAITS in controller.ts, 9.5 s in all). */
+  private static readonly RESTED_MS = 20_000;
 
   /**
    * Empty the list and add these videos; done when reads show exactly them
    * twice, a few seconds apart. Reads lag behind edits (findings A4), so the
    * read this empties from can miss what the previous test added last; such an
-   * entry shows up later, and the list is emptied again.
+   * entry shows up later, and the list is emptied again. A list this worker has
+   * left alone for a while has no such entry: the second look comes sooner.
    */
   private async fill(id: string, videoIds: string[], label: string): Promise<void> {
     const same = (a: string[]) => a.length === videoIds.length && a.every((v, i) => v === videoIds[i]);
+    const usedAt = TestLists.usedAt.get(id);
+    const rested = usedAt !== undefined && Date.now() - usedAt > TestLists.RESTED_MS;
     for (let round = 0; round < 4; round++) {
       const items = (await this.read(id)).items;
       if (round === 0 || !same(items.map((i) => i.videoId))) {
@@ -143,7 +172,7 @@ export class TestLists {
           continue;
         }
       }
-      await new Promise((r) => setTimeout(r, 3000));
+      await new Promise((r) => setTimeout(r, rested && round === 0 ? 1000 : 3000));
       if (same(await this.videos(id))) return;
     }
     throw new Error(`test list ${label} would not settle on ${JSON.stringify(videoIds)}`);
@@ -191,6 +220,18 @@ export class TestLists {
     if (!r.ok) throw new Error(`edit_playlist ${id}: HTTP ${r.status}`);
   }
 
+  /**
+   * The playlist edits `from` sends from now on (the extension's and the page's
+   * own), as they go out: reads can take seconds to show one (findings A4).
+   */
+  editsFrom(from: Page): string[] {
+    const sent: string[] = [];
+    from.on('request', (r) => {
+      if (r.url().includes('/youtubei/v1/browse/edit_playlist')) sent.push(r.postData() ?? '');
+    });
+    return sent;
+  }
+
   async remove(from: Page, id: string, videoId: string): Promise<void> {
     const item = (await this.read(id)).items.find((i) => i.videoId === videoId);
     if (!item) throw new Error(`${videoId} is not in ${id}`);
@@ -203,6 +244,7 @@ export class TestLists {
       await this.guard(id).then(() => api(this.helper, 'playlist/delete', { playlistId: id })).catch(() => {});
     }
     this.adopted.clear();
+    for (const id of this.taken) TestLists.usedAt.set(id, Date.now());
     this.taken.clear();
   }
 
@@ -306,6 +348,18 @@ export async function panelData(page: Page): Promise<{ playlistId?: string; vide
       videoIds: (d?.contents ?? []).map((c) => c.playlistPanelVideoRenderer?.videoId).filter((v): v is string => !!v),
     };
   });
+}
+
+/**
+ * What the page asks from now on to show list `id` in the panel. Putting a list
+ * there starts with this (syncList in main-world.ts), seconds before it shows.
+ */
+export function panelRequests(page: Page, id: string): string[] {
+  const asked: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/youtubei/v1/next') && (r.postData() ?? '').includes(id)) asked.push(r.url());
+  });
+  return asked;
 }
 
 /** The panel rows actually on screen under the miniplayer, or beside the watch page. */

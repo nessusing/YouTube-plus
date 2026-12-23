@@ -341,7 +341,7 @@ test.describe('F-26 compact home page', () => {
     await expect(page.locator('#video-preview .ytmMuteButtonButton')).toBeVisible();
     for (let i = 0; i < 6; i++) {
       expect((await preview(page)).muted).toBe(true);
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(250); // sound would go on at the next tick (home-main.ts, TICK_MS = 250)
     }
     await away(page);
     await expect.poll(async () => (await preview(page)).state).not.toBe(1);
@@ -419,7 +419,9 @@ test.describe('F-26 compact home page', () => {
     await away(page);
     const a = videos(page).nth(0);
     await hoverPlay(page, a);
-    await expect.poll(async () => (await preview(page)).time, { timeout: 20_000 }).toBeGreaterThan(8);
+    // Well into the video, then a second of playing for the place to be noted (home-main.ts, TICK_MS = 250).
+    await page.evaluate(() => (document.querySelector('#video-preview #inline-preview-player') as HTMLElement & { seekTo(s: number, a: boolean): void }).seekTo(8, true));
+    await expect.poll(async () => (await preview(page)).time, { timeout: 20_000 }).toBeGreaterThan(9);
     await hoverPlay(page, videos(page).nth(1));
     await page.waitForTimeout(1000);
     await away(page);
@@ -446,7 +448,7 @@ test.describe('F-26 compact home page', () => {
     await hoverPlay(page, videos(page).nth(1));
     for (let i = 0; i < 6; i++) {
       expect((await preview(page)).muted).toBe(true);
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(250); // sound would go on at the next tick (home-main.ts, TICK_MS = 250)
     }
   });
 
@@ -456,7 +458,9 @@ test.describe('F-26 compact home page', () => {
     await openHome(page, open);
     const shelf = page.locator(`${HOME} ytd-rich-shelf-renderer[is-shorts]`);
     await page.mouse.wheel(0, 2000);
-    await page.waitForTimeout(1500);
+    // In the page, but not shown.
+    await expect(shelf.first()).toBeAttached({ timeout: 20_000 });
+    expect(await shelf.evaluateAll((els) => els.map((e) => getComputedStyle(e).display).filter((d) => d !== 'none'))).toEqual([]);
     expect(await shelf.filter({ visible: true }).count()).toBe(0);
 
     await setHome(ctx, true, { shorts: true });

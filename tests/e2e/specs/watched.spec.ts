@@ -9,11 +9,14 @@ test('F-05-AC10 F-05-AC11 watched to the end: the next entry plays, the watched 
   await setProfile({ mode: 'playlist', listId: id, listName: 'x', removeWatched: true });
   await open(`/watch?v=${VIDEOS.zoo}&list=${id}`);
   await waitForVideo(page, VIDEOS.zoo);
+  const edits = lists.editsFrom(page);
   await seekToEnd(page, 3);
   await waitForVideo(page, VIDEOS.a);
   // getPlaylistId() is empty for a moment while the next video loads.
   await expect.poll(async () => (await player(page)).playlistId).toBe(id);
   await expect.poll(() => lists.videos(id), { timeout: 30_000 }).toEqual([VIDEOS.a, VIDEOS.b]);
+  // editsFrom() sees the extension's removals: the "nothing removed" tests below rely on it.
+  expect(edits.length).toBeGreaterThan(0);
   await expect.poll(() => playButton(page).count()).toBe(2);
   await expect.poll(() => panelRowsShown(page, 'watch'), { timeout: 20_000 }).toEqual([VIDEOS.a, VIDEOS.b]);
 });
@@ -49,9 +52,12 @@ test('F-05-AC10 left early: nothing removed', async ({ page, open, lists, setPro
   await setProfile({ mode: 'playlist', listId: id, listName: 'x', removeWatched: true });
   await open(`/watch?v=${VIDEOS.a}&list=${id}`);
   await waitForVideo(page, VIDEOS.a);
+  const edits = lists.editsFrom(page);
   await page.locator('ytd-watch-flexy ytd-playlist-panel-video-renderer').nth(1).click();
   await waitForVideo(page, VIDEOS.b);
-  await page.waitForTimeout(8000);
+  // A removal goes out as soon as the next video plays, after one read of the list.
+  await page.waitForTimeout(4000);
+  expect(edits).toEqual([]);
   expect(await lists.videos(id)).toEqual([VIDEOS.a, VIDEOS.b]);
 });
 
@@ -60,9 +66,11 @@ test('F-05-AC11 remove after playing off: YouTube plays on, nothing removed', as
   await setProfile({ mode: 'playlist', listId: id, listName: 'x', removeWatched: false });
   await open(`/watch?v=${VIDEOS.zoo}&list=${id}`);
   await waitForVideo(page, VIDEOS.zoo);
+  const edits = lists.editsFrom(page);
   await seekToEnd(page, 3);
   await waitForVideo(page, VIDEOS.a);
-  await page.waitForTimeout(8000);
+  await page.waitForTimeout(4000);
+  expect(edits).toEqual([]);
   expect(await lists.videos(id)).toEqual([VIDEOS.zoo, VIDEOS.a]);
 });
 
@@ -73,8 +81,10 @@ test('F-05-AC10 the video the list was attached to ends: the list plays from its
   await waitForVideo(page, VIDEOS.zoo);
   const { videoId } = await addFromMenu(page, await pickItem(related(page), [VIDEOS.zoo, VIDEOS.a, VIDEOS.b]));
   await expect.poll(async () => (await player(page)).playlistId, { timeout: 20_000 }).toBe(id);
+  const edits = lists.editsFrom(page);
   await seekToEnd(page, 3);
   await waitForVideo(page, VIDEOS.a);
-  await page.waitForTimeout(8000);
+  await page.waitForTimeout(4000);
+  expect(edits).toEqual([]);
   expect(await lists.videos(id)).toEqual([VIDEOS.a, VIDEOS.b, videoId]);
 });

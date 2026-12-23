@@ -11,10 +11,14 @@ const MINI = 'ytd-miniplayer';
 const AREA = `${MINI} ytd-miniplayer-player-container`;
 const BAR = `${MINI} .ytp-chrome-bottom`;
 
+/** Point at the picture until the bar shows; that is CSS :hover alone (mini-controls.ts), with no delay of its own. */
 async function hover(page: Page): Promise<void> {
-  const box = (await page.locator(AREA).boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
-  await page.waitForTimeout(400);
+  await expect.poll(async () => {
+    const box = await page.locator(AREA).boundingBox();
+    if (!box) return false;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
+    return barShown(page);
+  }, { timeout: 5000 }).toBe(true);
 }
 
 async function barShown(page: Page): Promise<boolean> {
@@ -34,16 +38,18 @@ const ctl = (page: Page, sel: string) => page.locator(`${BAR} ${sel}:visible`).f
 async function checkAll(page: Page): Promise<void> {
   await test.step('1. hover shows the control bar; it hides again after the pointer leaves', async () => {
     await page.mouse.move(5, 400);
-    await page.waitForTimeout(500);
-    expect.soft(await barShown(page), 'hidden before hover').toBe(false);
+    await expect.poll(() => barShown(page), { message: 'hidden before hover', timeout: 8000 }).toBe(false);
     await hover(page);
     expect.soft(await barShown(page), 'shown on hover').toBe(true);
+    await expect.soft(ctl(page, '.ytp-time-display')).toBeVisible();
     await page.mouse.move(5, 400);
     await expect.poll(() => barShown(page), { timeout: 8000 }).toBe(false);
   });
 
   await test.step('8. one scrubber dot on the progress bar', async () => {
     await hover(page);
+    // YouTube's own hover animation, if any, is over: count what stays.
+    await page.waitForTimeout(400);
     const dots = await page.locator(`${MINI} .ytp-scrubber-button`).evaluateAll((els) => els.filter((e) => {
       const r = e.getBoundingClientRect();
       const cs = getComputedStyle(e);
@@ -73,7 +79,7 @@ async function checkAll(page: Page): Promise<void> {
     await hover(page);
     await page.mouse.move(bar.x + bar.width * 0.2, y);
     await page.mouse.down();
-    for (let f = 0.25; f <= 0.7; f += 0.05) await page.mouse.move(bar.x + bar.width * f, y);
+    await page.mouse.move(bar.x + bar.width * 0.7, y, { steps: 10 });
     await page.mouse.up();
     await expect.poll(async () => Math.abs((await videoProp(page, (v) => v.currentTime)) / d - 0.7)).toBeLessThan(0.08);
     expect.soft(await areaBox(page)).toEqual(before);
@@ -109,6 +115,8 @@ async function checkAll(page: Page): Promise<void> {
     await menu.locator('.ytp-menuitem[aria-haspopup="true"]').first().click();
     await expect(menu.locator('.ytp-panel-header')).toBeVisible();
     await hover(page);
+    // The sub-menu slides in; let it finish before closing it.
+    await page.waitForTimeout(400);
     await ctl(page, '.ytp-settings-button').click();
     await expect(menu).toBeHidden();
   });
@@ -123,7 +131,8 @@ async function checkAll(page: Page): Promise<void> {
     await page.locator(`${MINI} .ytp-miniplayer-close-button:visible`).first().click();
     // With the native queue, YouTube asks first ("the queue will be cleared"): confirm.
     const dialog = page.locator('tp-yt-paper-dialog:visible');
-    if (await dialog.first().waitFor({ timeout: 2000 }).then(() => true, () => false)) await dialog.locator('button').last().click();
+    await expect.poll(async () => (await dialog.count()) > 0 || !(await player(page)).mini, { message: 'closed, or asked first' }).toBe(true);
+    if (await dialog.count()) await dialog.locator('button').last().click();
     await expect.poll(async () => (await player(page)).mini).toBe(false);
     await expect(page.locator(AREA)).toBeHidden();
   });

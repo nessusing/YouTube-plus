@@ -30,8 +30,7 @@ async function dragTo(page: Page, x: number, y: number): Promise<void> {
   const sy = area.y + area.height * 0.3;
   await page.mouse.move(sx, sy);
   await page.mouse.down();
-  const steps = 12;
-  for (let i = 1; i <= steps; i++) await page.mouse.move(sx + ((x - b.x) * i) / steps, sy + ((y - b.y) * i) / steps);
+  await page.mouse.move(sx + x - b.x, sy + y - b.y, { steps: 12 });
   await page.mouse.up();
   await page.waitForTimeout(400);
 }
@@ -43,7 +42,7 @@ async function pullLeftEdge(page: Page, dx: number): Promise<void> {
   const y = h.y + h.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
-  for (let i = 1; i <= 12; i++) await page.mouse.move(x + (dx * i) / 12, y);
+  await page.mouse.move(x + dx, y, { steps: 12 });
   await page.mouse.up();
   await page.waitForTimeout(600);
 }
@@ -263,7 +262,7 @@ test.describe('watch page', () => {
     const sy = b.y + b.height * 0.45;
     await page.mouse.move(sx, sy);
     await page.mouse.down();
-    for (let i = 1; i <= 12; i++) await page.mouse.move(sx + ((x - b.x) * i) / 12, sy + ((y - b.y) * i) / 12);
+    await page.mouse.move(sx + x - b.x, sy + y - b.y, { steps: 12 });
     await page.mouse.up();
     await page.waitForTimeout(400);
     const after = await floatBox(page);

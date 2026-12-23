@@ -5,7 +5,7 @@
 import type { BrowserContext, Page, Route } from '@playwright/test';
 import { expect, test } from '../support/fixtures';
 import { VIDEOS } from '../support/env';
-import { renderedFonts, textStyle, toMini, toWatch } from '../support/ui';
+import { enterFullscreen, renderedFonts, textStyle, toMini, toWatch } from '../support/ui';
 import { lastToast, player, storageGet, storageRemove, storageSet, waitForVideo } from '../support/yt';
 
 const BTN = '#movie_player .ytpp-dm-btn';
@@ -36,6 +36,8 @@ async function watch(page: Page, open: (p: string) => Promise<Page>): Promise<vo
   await open(`/watch?v=${VID}`);
   await waitForVideo(page, VID);
   await expect(page.locator(BTN)).toHaveCount(1, { timeout: 20_000 });
+  // YouTube puts the focus on the player about a second after the page has loaded (measured 2026-12-22): typing before that would go astray.
+  await page.waitForFunction(() => document.activeElement?.id === 'movie_player', undefined, { timeout: 4000 }).catch(() => {});
 }
 
 async function pauseAt(page: Page, t: number): Promise<void> {
@@ -56,7 +58,10 @@ async function showBar(page: Page): Promise<void> {
   await expect.poll(() => page.evaluate(() => !document.querySelector('#movie_player')!.classList.contains('ytp-autohide'))).toBe(true);
 }
 
-/** Answer create_comment here; returns what was sent. */
+/**
+ * Answer create_comment here; returns what was sent. Called after watch() and before anything is typed:
+ * routing turns the HTTP cache off, and the watch page then takes about a second longer to load.
+ */
 async function fakeCreate(page: Page, ok = true): Promise<string[]> {
   const sent: string[] = [];
   await page.route(CREATE, async (route) => {
@@ -107,8 +112,7 @@ test.describe('danmaku input', () => {
     await page.locator('#movie_player .ytp-size-button').click();
 
     await showBar(page);
-    await page.locator('#movie_player .ytp-fullscreen-button').click();
-    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+    await enterFullscreen(page);
     await showBar(page);
     await expect(page.locator(SAY)).toBeVisible();
     await page.evaluate(() => document.exitFullscreen());
@@ -191,8 +195,8 @@ test.describe('danmaku input', () => {
   });
 
   test('F-21-AC6 keys stay in the input, the bar stays while it has focus, Enter sends', async ({ page, open }) => {
-    const sent = await fakeCreate(page);
     await watch(page, open);
+    const sent = await fakeCreate(page);
     await pauseAt(page, 10);
     await showBar(page);
     await page.locator(INPUT).click();
@@ -204,7 +208,8 @@ test.describe('danmaku input', () => {
     expect(Math.abs(st.t - 10)).toBeLessThan(0.5);
     await expect(page.locator(INPUT)).toHaveValue('kfm 5j0');
 
-    // The mouse leaves; the player would hide the bar after ~3 s.
+    // Playing, with the mouse away, the player would hide the bar after ~3 s; paused, it never does.
+    await page.evaluate(() => document.querySelector('video')!.play());
     await page.mouse.move(5, 5);
     await page.waitForTimeout(5000);
     expect(await page.evaluate(() => document.querySelector('#movie_player')!.classList.contains('ytp-autohide'))).toBe(false);
@@ -212,11 +217,14 @@ test.describe('danmaku input', () => {
     await page.keyboard.press('Enter');
     await expect.poll(() => sent).toEqual(['0:10 kfm 5j0']);
     await expect(page.locator(INPUT)).toHaveValue('');
+    // Let go, it hides as usual.
+    await page.locator(INPUT).blur();
+    await expect.poll(() => page.evaluate(() => document.querySelector('#movie_player')!.classList.contains('ytp-autohide')), { timeout: 10_000 }).toBe(true);
   });
 
   test('F-21-AC2 the moment is taken at the first key, shown, refreshed on click, forgotten when emptied', async ({ page, open }) => {
-    const sent = await fakeCreate(page);
     await watch(page, open);
+    const sent = await fakeCreate(page);
     await pauseAt(page, 10);
     await showBar(page);
     await expect(page.locator(STAMP)).toHaveText('');
@@ -279,8 +287,8 @@ test.describe('danmaku input', () => {
   });
 
   test('F-21-AC9 a failed post keeps the text and says so; nothing is retried', async ({ page, open }) => {
-    const sent = await fakeCreate(page, false);
     await watch(page, open);
+    const sent = await fakeCreate(page, false);
     await showBar(page);
     await page.locator(INPUT).click();
     await page.keyboard.type('hello');
@@ -292,8 +300,8 @@ test.describe('danmaku input', () => {
   });
 
   test('F-21-AC3 shown at once, outlined as ours, and kept in the video’s cache', { tag: '@smoke' }, async ({ page, open, ctx }) => {
-    await fakeCreate(page);
     await watch(page, open);
+    await fakeCreate(page);
     await pauseAt(page, 10);
     await showBar(page);
     await page.locator(INPUT).click();
@@ -315,8 +323,8 @@ test.describe('danmaku input', () => {
   });
 
   test('F-21-AC10 × drops the moment: only the text is sent, and the next one has a moment again', async ({ page, open }) => {
-    const sent = await fakeCreate(page);
     await watch(page, open);
+    const sent = await fakeCreate(page);
     await pauseAt(page, 10);
     await showBar(page);
     await expect(page.locator(UNSTAMP)).toBeHidden();
@@ -337,8 +345,8 @@ test.describe('danmaku input', () => {
   });
 
   test('F-21-AC11 without a moment it still shows in the player once, and is not cached', async ({ page, open, ctx }) => {
-    await fakeCreate(page);
     await watch(page, open);
+    await fakeCreate(page);
     await pauseAt(page, 10);
     await showBar(page);
     await page.locator(INPUT).click();
@@ -363,8 +371,8 @@ test.describe('danmaku input', () => {
   test('F-21-AC4 over the limit the send button dims and counts down; the text stays', async ({ page, open, ctx }) => {
     const now = Date.now();
     await storageSet(ctx, 'local', { [SENT]: [now - 20_000, now - 5_000] });
-    const sent = await fakeCreate(page);
     await watch(page, open);
+    const sent = await fakeCreate(page);
     await showBar(page);
     await page.locator(INPUT).click();
     await page.keyboard.type('third one');
@@ -394,8 +402,8 @@ test.describe('danmaku input', () => {
     const other = { id: 'Ugxe2eOther', text, author: '@someone', likes: 5, replies: 0, ageDays: 3,
       stamps: [{ sec: 5, start: 0, len: 4 }], images: [], hasLink: false };
     await storageSet(ctx, 'local', { [CACHE(VID)]: { t: now, used: now, total: 1, heatmap: [], comments: [other], complete: true, placements: {} } });
-    await fakeCreate(page);
     await watch(page, open);
+    await fakeCreate(page);
     await pauseAt(page, 10.5);
     const cards = () => page.evaluate(() => [...document.querySelector('#movie_player .ytpp-dm-layer')?.shadowRoot?.querySelectorAll<HTMLElement>('.card:not(.measure)') ?? []]
       .filter((c) => !c.hidden).map((c) => c.textContent ?? ''));

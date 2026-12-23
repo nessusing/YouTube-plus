@@ -68,7 +68,7 @@ test('F-05-AC2 New…: creates a private playlist with the name given and choose
   }
 });
 
-test('F-01-AC3 the settings page opens on General, whichever tab was open last (F-01-AC3)', async ({ ctx }) => {
+test('F-01-AC3 the settings page opens on General, whichever tab was open last (F-01-AC3)', { tag: '@smoke' }, async ({ ctx }) => {
   const extId = new URL((await serviceWorker(ctx)).url()).host;
   const general = (p: Page) => p.getByRole('tab', { name: 'General' });
   const opts = await ctx.newPage();

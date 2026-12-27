@@ -2,7 +2,9 @@
 
 English | [简体中文](README.zh-CN.md)
 
-**Know what a video says before you click it, and watch comments fly by at the moment they talk about.** A Chrome extension for YouTube. No API key: it uses the Google account already signed in to your browser.
+**Know what a video says before you click it, and watch comments fly by at the moment they talk about.** A Chrome extension for YouTube.
+
+**Free, no API key.** Summaries run on the Gemini and Gemini Notebook (NotebookLM) web apps, with the Google account already signed in to your browser. A free account works, within Google's usage limits.
 
 <p align="center"><img src="docs/images/danmaku-demo.webp" alt="Timestamped comments flying across the video" width="720"></p>
 

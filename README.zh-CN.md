@@ -2,7 +2,9 @@
 
 [English](README.md) | 简体中文
 
-**点开之前先知道视频讲了什么；评论在它说到的那一刻，以弹幕飞过画面。** 一个 YouTube 的 Chrome 扩展。不需要 API key，直接用浏览器里已经登录的 Google 账号。
+**点开之前先知道视频讲了什么；评论在它说到的那一刻，以弹幕飞过画面。** 一个 YouTube 的 Chrome 扩展。
+
+**免费，不需要 API key。** 总结用的是网页版 Gemini 和 Gemini Notebook（NotebookLM），直接用浏览器里已经登录的 Google 账号。免费账号就能用，用量以 Google 的限制为准。
 
 <p align="center"><img src="docs/images/danmaku-demo.webp" alt="带时间戳的评论以弹幕飞过视频" width="720"></p>
 

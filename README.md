@@ -1,6 +1,10 @@
 # YouTube+
 
-A Chrome extension (MV3) with a few tools for YouTube. No API key: it uses the Google account already signed in to your browser.
+English | [简体中文](README.zh-CN.md)
+
+**Know what a video says before you click it, and watch comments fly by at the moment they talk about.** A Chrome extension for YouTube. No API key: it uses the Google account already signed in to your browser.
+
+<p align="center"><img src="docs/images/danmaku-demo.webp" alt="Timestamped comments flying across the video" width="720"></p>
 
 <table>
   <tr>
@@ -22,6 +26,13 @@ Click the toolbar icon for settings. Each feature has its own switch, and the in
 
 ## Install
 
+1. Download `youtube-plus-*-chrome.zip` from the [latest release](https://github.com/nessusing/YouTube-plus/releases/latest) and unzip it.
+2. Open `chrome://extensions` and turn on Developer mode.
+3. Click **Load unpacked**, choose the unzipped folder, then refresh any open YouTube tabs.
+
+<details>
+<summary>Build from source</summary>
+
 Tested with Node.js 22.
 
 ```sh
@@ -31,7 +42,9 @@ npm install
 npm run build
 ```
 
-Open `chrome://extensions`, turn on Developer mode, click **Load unpacked** and choose `.output/chrome-mv3`. Then refresh any open YouTube tabs.
+Then load `.output/chrome-mv3` as above.
+
+</details>
 
 TL;DR and AI-timed danmaku also need you to be signed in to [Gemini](https://gemini.google.com), with Gemini Apps Activity and the YouTube app turned on. TL;DR prepares summaries ahead of time; you can turn that off in settings. Digest needs you to be signed in to [Gemini Notebook](https://notebook.google.com); it has a usage limit, so nothing is generated until you click.
 
@@ -51,4 +64,4 @@ For development, point your coding agent at [AGENTS.md](AGENTS.md).
 
 Unofficial, and not affiliated with YouTube or Google. It relies on undocumented YouTube, Gemini and Gemini Notebook web interfaces, which can break at any time and may put your account at risk. Use at your own risk.
 
-Videos, thumbnails and comments shown in the screenshots belong to their respective owners and are not covered by the MIT license.
+The animation shows [Big Buck Bunny](https://peach.blender.org), © Blender Foundation, CC BY 3.0; its comments are made up. Videos, thumbnails and comments shown in the screenshots belong to their respective owners and are not covered by the MIT license.

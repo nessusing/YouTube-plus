@@ -7,9 +7,9 @@ import type { Logger } from '@/core/log';
 import { keysWithPrefix } from '@/core/storage-usage';
 import type { AudioStore } from './audio-store';
 import type { NotebookClient } from './client';
-import { askPrompt, digestPrompt, infoFrom, parseAnswer, parseDigest, speechLang } from './protocol';
+import { askPrompt, digestPrompt, infoFrom, parseAnswer, parseDigest, speechLang, type ArtifactRow } from './protocol';
 import {
-  NotebookError, QUEUE_KEY, REPORT_PREFIX, STATE_KEY, type DigestOptions, type DigestStatus, type FailCode, type FailedMap, type ListRef, type QueueSnapshot,
+  NotebookError, QUEUE_KEY, REPORT_PREFIX, STATE_KEY, type DigestOptions, type DigestStatus, type FailCode, type FailedMap, type Job, type ListRef, type QueueSnapshot,
   type Quota, type Report, type TextMode, type VideoInfo, type Voice,
 } from './types';
 
@@ -26,6 +26,15 @@ const SOURCE_MAX_MS = 90_000;
 const ARTIFACT_POLL_MS = 10_000;
 const REPORT_MAX_MS = 15 * 60_000;
 const AUDIO_MAX_MS = 30 * 60_000;
+/** Out of reach for this long after submitting: give up (F-27-AC21). */
+const REACH_MAX_MS = 24 * 3600_000;
+/** What was submitted shows in the notebook after about 3 s (measured 2026-12-27): look for a minute. */
+const FIND_POLL_MS = 5000;
+const FIND_TRIES = 12;
+/** A notebook whose creation got no reply may still appear for this long. */
+const CREATE_LAG_MS = 60_000;
+/** Says nothing about what was submitted: ask again later. */
+const TROUBLE = new Set<FailCode>(['transient', 'blocked', 'auth', 'quota']);
 /** Chrome stops an idle worker after 30 s; an extension API call starts that time again. */
 const AWAKE_MS = 20_000;
 /** Reads still show a removed entry for a while (F-05-AC13). */
@@ -38,6 +47,8 @@ interface State {
   removals: Removal[];
   /** Notebooks still to be deleted. */
   notebooks: string[];
+  /** Deleted reports whose notebook may exist without its ID here: to be looked for. */
+  lost: { id: string; at: number }[];
 }
 
 export interface DigestDeps {
@@ -51,18 +62,23 @@ export interface DigestDeps {
 
 /** The report was deleted while being worked on. */
 class Gone extends Error {}
+/** Notebook is out of reach; the next alarm goes on from here (F-27-AC21). */
+class Later extends Error {}
 
 const codeOf = (e: unknown): FailCode => (e instanceof NotebookError ? e.code : 'transient');
+const unsure = (e: unknown) => !(e instanceof NotebookError) || e.unsure;
+const settle = (job: Job) => Object.assign(job, { artifactId: undefined, sent: undefined, waiting: undefined });
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const sameList = (a: ListRef, b: ListRef) => a.identity === b.identity && a.listId === b.listId;
 
 export class DigestService {
   private reports = new Map<string, Report>();
-  private state: State = { failed: {}, removals: [], notebooks: [] };
+  private state: State = { failed: {}, removals: [], notebooks: [], lost: [] };
   private loaded: Promise<void> | undefined;
   /** Reports, and `<id>/audio`, being worked on in this worker. */
   private running = new Set<string>();
-  private audioRunning = 0;
+  /** Reports whose audio is being worked on in this worker. */
+  private speaking = new Set<string>();
   private awake: ReturnType<typeof setInterval> | undefined;
   private busy = 0;
   /** Notebooks being opened, and how many are using each, by report. */
@@ -113,7 +129,7 @@ export class DigestService {
     }
   }
   private unfinished(): boolean {
-    return this.state.notebooks.length > 0 || [...this.reports.values()].some((r) => r.deletedAt || r.stage !== 'done' || r.redo || r.audio?.state === 'making' || r.notebookId || r.creating);
+    return this.state.notebooks.length > 0 || this.state.lost.length > 0 || [...this.reports.values()].some((r) => r.deletedAt || r.stage !== 'done' || r.redo || r.audio?.state === 'making' || r.notebookId || r.creating);
   }
 
   // ---------- making reports ----------
@@ -162,12 +178,12 @@ export class DigestService {
     if (this.running.has(key)) return;
     this.running.add(key);
     void this.hold(work).then(() => true, (e) => {
-      if (!(e instanceof Gone)) this.d.log.error(`${key} stopped`, e);
+      if (!(e instanceof Gone || e instanceof Later)) this.d.log.error(`${key} stopped`, e);
       return e instanceof Gone;
     }).then((expected) => {
       this.running.delete(key);
       void this.hold(() => this.sweep()).catch((e) => this.d.log.error('closing notebooks failed', e));
-      // After something unexpected, the next alarm tries again, not a tight loop.
+      // Out of reach, or after something unexpected, the next alarm tries again, not a tight loop.
       if (expected) this.pump();
     });
   }
@@ -185,7 +201,7 @@ export class DigestService {
       this.d.log.info(`report for ${r.videoId} ready (${r.mode}, ${Math.round((Date.now() - r.createdAt) / 1000)} s)`);
       if (r.from) await this.dequeue(r.from, [r.videoId]);
     } catch (e) {
-      if (e instanceof Gone) throw e;
+      if (e instanceof Gone || e instanceof Later) throw e;
       this.d.log.warn(`report for ${r.videoId} failed (${r.stage}, ${codeOf(e)}): ${text(e)}`);
       this.state.failed[r.videoId] = { code: codeOf(e), detail: text(e), at: Date.now() };
       await this.saveState();
@@ -243,7 +259,12 @@ export class DigestService {
     for (const r of [...this.reports.values()]) {
       if (!(r.notebookId || r.creating) || r.deletedAt || r.stage !== 'done' || r.redo || r.audio?.state === 'making') continue;
       if (this.using.get(r.id) || (r.idleUntil ?? 0) > Date.now()) continue;
-      const id = r.notebookId ?? (await this.d.client.findNotebook(r.id).catch(() => undefined));
+      let id = r.notebookId;
+      try {
+        id ??= await this.d.client.findNotebook(r.id);
+      } catch {
+        continue; // Still marked `creating`: the next alarm looks again.
+      }
       if (this.using.get(r.id) || this.reports.get(r.id) !== r) continue;
       Object.assign(r, { notebookId: undefined, sourceId: undefined, creating: undefined, nbReady: undefined, primed: undefined, web: undefined, idleUntil: undefined });
       if (id) await this.dropNotebook(id);
@@ -284,39 +305,91 @@ export class DigestService {
       });
       r.primed = true;
     } else {
-      if (!r.artifactId) {
-        r.artifactId = await c.makeReport(r.notebookId!, r.sourceId!, r.title, digestPrompt(mode));
-        await this.save(this.live(r));
-      }
-      answer = (await this.artifact(r, r.artifactId, REPORT_MAX_MS)).text ?? '';
+      await this.submit(r, r, 'report', () => c.makeReport(r.notebookId!, r.sourceId!, r.title, digestPrompt(mode)));
+      answer = (await this.artifact(r, r, REPORT_MAX_MS)).text ?? '';
     }
     this.live(r);
     const digest = parseDigest(answer);
     if (!digest.body && !digest.lead) throw new NotebookError('protocol', `empty report from ${answer.length} characters`);
     r.digest = digest;
-    r.artifactId = undefined;
+    settle(r);
     const all = `${digest.lead ?? ''}\n${digest.body}`;
     const guess = await browser.i18n.detectLanguage(all.slice(0, 2000)).catch(() => undefined);
     r.lang = speechLang(all, guess?.languages[0]?.language);
   }
 
-  private async artifact(r: Report, id: string, maxMs: number) {
-    const end = Date.now() + maxMs;
-    let misses = 0;
+  // ---------- what Notebook makes on its side (F-27-AC21) ----------
+
+  /**
+   * Submit once. When it is unclear whether that worked, or the worker stopped
+   * before noting it, look for what it started; only if there is nothing, submit
+   * a second and last time.
+   */
+  private async submit(r: Report, job: Job, kind: ArtifactRow['kind'], send: () => Promise<string>): Promise<void> {
+    if (job.artifactId) return;
+    if (job.sent && (await this.findSent(r, job, kind))) return;
     for (;;) {
+      if (job.sent?.again) throw new NotebookError('transient', `submitted the ${kind} twice, nothing came of it`);
+      const had = job.sent?.had ?? (await this.d.client.artifacts(r.notebookId!)).map((x) => x.id);
+      job.sent = { at: Date.now(), had, again: job.sent && true };
+      await this.save(this.live(r));
       try {
-        const a = (await this.d.client.artifacts(r.notebookId!)).find((x) => x.id === id);
-        if (a?.status === 3) return a;
-        if (a?.status === 4) throw new NotebookError('protocol', 'Notebook reported a failure');
-        misses = 0;
+        job.artifactId = await send();
+        await this.save(this.live(r));
+        return;
       } catch (e) {
-        // A few failed polls are not a failed report.
-        if (codeOf(e) !== 'transient' || ++misses > 5) throw e;
+        if (e instanceof Gone || !unsure(e)) throw e;
+        this.d.log.warn(`no clear reply to submitting the ${kind} for ${r.videoId}, looking for it: ${text(e)}`);
       }
-      if (Date.now() > end) throw new NotebookError('transient', 'not ready in time');
+      if (await this.findSent(r, job, kind)) return;
+    }
+  }
+  private async findSent(r: Report, job: Job, kind: ArtifactRow['kind']): Promise<boolean> {
+    for (let i = 0; i < FIND_TRIES; i++) {
+      if (i) await this.sleep(FIND_POLL_MS);
+      this.live(r);
+      const rows = await this.reach(r, job, () => this.d.client.artifacts(r.notebookId!));
+      const id = rows.find((x) => x.kind === kind && !job.sent!.had.includes(x.id))?.id;
+      if (!id) continue;
+      job.artifactId = id;
+      await this.save(this.live(r));
+      return true;
+    }
+    return false;
+  }
+
+  /** Wait until it is made. */
+  private async artifact(r: Report, job: Job, maxMs: number): Promise<ArtifactRow> {
+    // Submitted by an earlier version.
+    job.sent ??= { at: Date.now(), had: [] };
+    for (;;) {
+      const a = (await this.reach(r, job, () => this.d.client.artifacts(r.notebookId!))).find((x) => x.id === job.artifactId);
+      if (a?.status === 3) return a;
+      if (a?.status === 4) throw new NotebookError('protocol', 'Notebook reported a failure');
+      if (Date.now() > job.sent.at + maxMs) throw new NotebookError('transient', 'not ready in time');
       await this.sleep(ARTIFACT_POLL_MS);
       this.live(r);
     }
+  }
+
+  /** Once submitted, trouble reaching Notebook is not a failure: say so and leave it to the next alarm. */
+  private async reach<T>(r: Report, job: Job, work: () => Promise<T>): Promise<T> {
+    let got: T;
+    try {
+      got = await work();
+    } catch (e) {
+      const code = codeOf(e);
+      if (!TROUBLE.has(code) || Date.now() > job.sent!.at + REACH_MAX_MS) throw e;
+      if (job.waiting !== code) this.d.log.warn(`waiting for Notebook about ${r.videoId} (${code}): ${text(e)}`);
+      job.waiting = code;
+      await this.save(this.live(r));
+      throw new Later(text(e));
+    }
+    if (job.waiting) {
+      job.waiting = undefined;
+      await this.save(this.live(r));
+    }
+    return got;
   }
 
   /** F-27-AC15: do not submit what the budget cannot take. A meter that cannot be read stops nothing. */
@@ -340,14 +413,14 @@ export class DigestService {
   }
   private async rewrite(r: Report): Promise<void> {
     try {
-      if (!r.artifactId) await this.afford(r.redo!);
+      if (!r.sent && !r.artifactId) await this.afford(r.redo!);
       await this.withNotebook(r, () => this.write(r, r.redo!));
       r.mode = r.redo!;
     } catch (e) {
-      if (e instanceof Gone) throw e;
+      if (e instanceof Gone || e instanceof Later) throw e;
       this.d.log.warn(`rewriting ${r.videoId} failed (${codeOf(e)}): ${text(e)}`);
       r.redoError = codeOf(e);
-      r.artifactId = undefined;
+      settle(r);
     }
     r.redo = undefined;
     await this.save(this.live(r));
@@ -367,42 +440,44 @@ export class DigestService {
   private async speak(r: Report): Promise<void> {
     const a = r.audio!;
     const c = this.d.client;
-    while (this.audioRunning >= AUDIO_PARALLEL) {
+    const submitted = () => a.sent || a.artifactId;
+    // One that is out of reach still holds its share.
+    const holding = () => [...this.reports.values()].filter((x) => x !== r && x.audio?.state === 'making' && x.audio.sent).map((x) => x.id);
+    while (!submitted() && new Set([...this.speaking, ...holding()]).size >= AUDIO_PARALLEL) {
       await this.sleep(ARTIFACT_POLL_MS);
       this.live(r);
     }
-    this.audioRunning++;
+    this.speaking.add(r.id);
     try {
-      if (!a.artifactId) {
+      if (!submitted()) {
         for (;;) {
           try {
             await this.afford('audio');
             break;
           } catch (e) {
             // What the other one holds comes back when it is done.
-            if (codeOf(e) !== 'quota' || this.audioRunning < 2) throw e;
+            if (codeOf(e) !== 'quota' || !holding().length) throw e;
           }
           await this.sleep(ARTIFACT_POLL_MS);
           this.live(r);
         }
         await this.openNotebook(r);
-        a.artifactId = await c.makeAudio(r.notebookId!, r.sourceId!, a.voice, r.lang ?? 'en');
         a.at = Date.now();
-        await this.save(this.live(r));
       }
-      const done = await this.artifact(r, a.artifactId, AUDIO_MAX_MS);
-      if (!done.url) throw new NotebookError('protocol', 'the audio has no address');
-      const blob = await c.download(done.url);
+      await this.submit(r, a, 'audio', () => c.makeAudio(r.notebookId!, r.sourceId!, a.voice, r.lang ?? 'en'));
+      const { url, seconds } = await this.artifact(r, a, AUDIO_MAX_MS);
+      if (!url) throw new NotebookError('protocol', 'the audio has no address');
+      const blob = await this.reach(r, a, () => c.download(url));
       this.live(r);
       await this.d.audio.put(r.id, blob);
-      Object.assign(a, { state: 'ready', seconds: done.seconds, bytes: blob.size, artifactId: undefined });
+      Object.assign(settle(a), { state: 'ready', seconds, bytes: blob.size });
       this.d.log.info(`audio for ${r.videoId} ready (${a.voice}, ${Math.round((Date.now() - a.at) / 1000)} s)`);
     } catch (e) {
-      if (e instanceof Gone) throw e;
+      if (e instanceof Gone || e instanceof Later) throw e;
       this.d.log.warn(`audio for ${r.videoId} failed (${codeOf(e)}): ${text(e)}`);
-      Object.assign(a, { state: 'error', error: codeOf(e), artifactId: undefined });
+      Object.assign(settle(a), { state: 'error', error: codeOf(e) });
     } finally {
-      this.audioRunning--;
+      this.speaking.delete(r.id);
     }
     await this.save(this.live(r));
   }
@@ -475,9 +550,14 @@ export class DigestService {
     if (!this.reports.delete(r.id)) return;
     await browser.storage.local.remove(REPORT_PREFIX + r.id);
     if (r.audio) await this.d.audio.remove(r.id).catch((e) => this.d.log.warn('deleting the audio failed', e));
-    // A lost reply may have left one without its ID here.
-    const id = r.notebookId ?? (r.creating ? await this.d.client.findNotebook(r.id).catch(() => undefined) : undefined);
-    if (id) await this.dropNotebook(id);
+    if (r.notebookId) await this.dropNotebook(r.notebookId);
+    else if (r.creating) {
+      // A lost reply may have left one without its ID here.
+      this.state.lost.push({ id: r.id, at: Date.now() });
+      await this.saveState();
+      await browser.alarms.create(ALARM, { periodInMinutes: 1 });
+      await this.dropNotebooks();
+    }
   }
 
   private async dropNotebook(id: string): Promise<void> {
@@ -487,6 +567,18 @@ export class DigestService {
     await this.dropNotebooks();
   }
   private async dropNotebooks(): Promise<void> {
+    for (const x of [...this.state.lost]) {
+      try {
+        const id = await this.d.client.findNotebook(x.id);
+        if (!id && Date.now() - x.at < CREATE_LAG_MS) continue;
+        if (id && !this.state.notebooks.includes(id)) this.state.notebooks.push(id);
+      } catch (e) {
+        this.d.log.warn(`looking for a lost notebook failed, will try again (${codeOf(e)}): ${text(e)}`);
+        continue;
+      }
+      this.state.lost = this.state.lost.filter((y) => y !== x);
+      await this.saveState();
+    }
     for (const id of [...this.state.notebooks]) {
       try {
         await this.d.client.removeNotebook(id);

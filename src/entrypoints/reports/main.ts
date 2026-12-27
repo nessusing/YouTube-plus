@@ -50,6 +50,8 @@ function icon(name: keyof typeof ICONS): SVGSVGElement {
 }
 const spinner = () => el('span', { className: 'spin' });
 const pill = (label: string, onclick: () => void, ic?: keyof typeof ICONS, cls = '') => el('button', { type: 'button', className: `pill ${cls}`, onclick }, ic && icon(ic), label);
+/** What it waits for before it can go on (F-27-AC21). */
+const waitText = (code: FailCode) => t(code === 'auth' ? 'digest.wait.auth' : code === 'transient' ? 'digest.wait.reach' : 'digest.wait.refused');
 const failText = (code: FailCode) => t(`digest.fail.${code}` as MsgKey);
 const clock = (s: number) => {
   const m = Math.floor(s / 60);
@@ -142,7 +144,7 @@ function unreadDot(): HTMLElement {
 function reportRow(r: Report): HTMLElement {
   const busy = r.stage !== 'done';
   const meta = busy
-    ? [spinner(), t(`digest.stage.${r.stage}` as MsgKey)]
+    ? [spinner(), r.waiting ? waitText(r.waiting) : t(`digest.stage.${r.stage}` as MsgKey)]
     : [r.unread && unreadDot(), r.channel && el('span', { textContent: r.channel }), el('span', { textContent: when(r.createdAt) }),
       r.audio?.state === 'ready' && icon('audio'), r.audio?.state === 'making' && spinner()];
   const row = el('div', { className: `row report${r.id === current ? ' current' : ''}${busy || r.unread ? '' : ' read'}` },
@@ -305,6 +307,7 @@ function renderArticle(): void {
   }
   const d = r.digest;
   const notes = [r.audio?.state === 'error' && r.audio.error && t('digest.audioFailed', { e: failText(r.audio.error) }), r.redoError && t('digest.redoFailed', { e: failText(r.redoError) })].filter(Boolean) as string[];
+  const waits = [r.audio?.waiting && t('digest.audioWaiting', { x: waitText(r.audio.waiting) }), r.redo && r.waiting && t('digest.redoWaiting', { x: waitText(r.waiting) })].filter(Boolean) as string[];
   const textBox = el('div', {}, d.verdict || d.lead ? el('div', { className: 'lead' }, d.verdict && el('b', { textContent: `${t(d.enough ? 'digest.enough' : 'digest.watch')}${t('sep')}${d.verdict}` }), ...renderMarkdown(d.lead ?? '')) : undefined,
     el('div', { className: 'text' }, ...renderMarkdown(d.body)));
   if (r.lang) textBox.lang = r.lang;
@@ -324,7 +327,7 @@ function renderArticle(): void {
       menu(more, [
         [t('digest.markUnread'), () => { keepUnread = r.id; void sendDigest<'unread'>({ op: 'unread', id: r.id, unread: true }); }],
       ])),
-    ...notes.map((x) => el('p', { className: 'bad', textContent: x })), textBox);
+    ...notes.map((x) => el('p', { className: 'bad', textContent: x })), ...waits.map((x) => el('p', { className: 'meta', textContent: x })), textBox);
 }
 
 function removeReports(ids: string[]): void {

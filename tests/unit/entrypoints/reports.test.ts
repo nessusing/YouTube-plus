@@ -179,6 +179,18 @@ describe('generating', () => {
 });
 
 describe('managing', () => {
+  it('F-27-AC21 what waits for Notebook says what for, and is not shown as failed', async () => {
+    await put(report('r3', { stage: 'text', digest: undefined, waiting: 'transient' }), report('r2', { audio: { state: 'making', voice: 'brief', at: 1, waiting: 'auth' }, redo: 'report', waiting: 'blocked' }));
+    expect($('[data-report="r3"]').textContent).toContain('Cannot reach Notebook; goes on when it is back');
+    all('[data-report="r2"] .open')[0]!.click();
+    expect($('#report').textContent).toContain('Audio: Not signed in to Gemini Notebook; goes on once you are');
+    expect($('#report').textContent).toContain('Rewrite: Notebook is refusing requests for now; goes on later');
+    expect(all('#report .bad')).toHaveLength(0);
+    await fakeBrowser.storage.local.remove(`${REPORT_PREFIX}r3`);
+    await put(report('r2'));
+    expect($('#report').textContent).not.toContain('goes on');
+  });
+
   it('F-27-AC14 rewrite in either way, mark unread, delete with undo', async () => {
     byText('.menu li button', /^Report · about 7%/).click();
     expect(last('redo')).toMatchObject({ id: 'r2', mode: 'report' });

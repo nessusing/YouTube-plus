@@ -57,6 +57,22 @@ describe('NotebookClient', () => {
     expect(await code(new NotebookClient(() => 0).createNotebook('x'))).toBe('auth');
   });
 
+  it('F-27-AC21 a reply that does not say whether it was submitted is told apart from a refusal', async () => {
+    const make = () => new NotebookClient(() => 0).makeAudio(NOTEBOOK, SOURCE, 'brief', 'en').then(() => 'ok', (e: { code: string; unsure: boolean }) => [e.code, e.unsure]);
+    answer = () => { throw new TypeError('Failed to fetch'); };
+    expect(await make()).toEqual(['transient', true]);
+    answer = () => new Response('', { status: 502 });
+    expect(await make()).toEqual(['transient', true]);
+    answer = () => new Response('cut off');
+    expect(await make()).toEqual(['protocol', true]);
+    answer = () => new Response(frame('R7cb6c', []));
+    expect(await make()).toEqual(['protocol', true]);
+    answer = () => new Response('', { status: 429 });
+    expect(await make()).toEqual(['blocked', false]);
+    answer = () => new Response(`${JSON.stringify([['wrb.fr', 'R7cb6c', null, null, null, [8]]])}\n`);
+    expect(await make()).toEqual(['quota', false]);
+  });
+
   it('F-27-AC7 a video Notebook refuses is told apart from running out of usage', async () => {
     const c = new NotebookClient(() => 0);
     answer = () => new Response(frame('izAoDd', undefined, 3));

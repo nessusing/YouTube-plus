@@ -18,7 +18,8 @@ export type FailCode = 'auth' | 'quota' | 'blocked' | 'source' | 'gone' | 'proto
 export interface Fail { code: FailCode; detail?: string }
 
 export class NotebookError extends Error {
-  constructor(public code: FailCode, message: string) {
+  /** unsure: the reply did not say whether the request was carried out. */
+  constructor(public code: FailCode, message: string, public unsure = code === 'transient') {
     super(message);
   }
 }
@@ -37,11 +38,19 @@ export interface WebSource { title: string; url: string }
 /** sources: web pages Notebook found that the answer itself does not link to (F-27-AC20). */
 export interface Turn { q: string; a: string; sources?: WebSource[] }
 
-export interface AudioInfo {
+/** Something Notebook makes on its side: it goes on whether or not we are there (F-27-AC21). */
+export interface Job {
+  /** Saved before submitting: when, what was in the notebook already, and whether it is the second try. */
+  sent?: { at: number; had: string[]; again?: boolean };
+  artifactId?: string;
+  /** What keeps us from seeing how it is doing; tried again on each alarm. */
+  waiting?: FailCode;
+}
+
+export interface AudioInfo extends Job {
   state: 'making' | 'ready' | 'error';
   voice: Voice;
   at: number;
-  artifactId?: string;
   seconds?: number;
   bytes?: number;
   error?: FailCode;
@@ -50,7 +59,8 @@ export interface AudioInfo {
 /** The playlist a video came from: one per YouTube channel. */
 export interface ListRef { identity: string; listId: string }
 
-export interface Report extends VideoInfo {
+/** As a Job: the Reports artifact being written (mode report). */
+export interface Report extends VideoInfo, Job {
   id: string;
   createdAt: number;
   /** What is being done now; done: the text is there. */
@@ -72,8 +82,6 @@ export interface Report extends VideoInfo {
   web?: boolean;
   /** Kept until then for the next question. */
   idleUntil?: number;
-  /** The Reports artifact being written (mode report). */
-  artifactId?: string;
   digest?: Digest;
   lang?: string;
   unread: boolean;

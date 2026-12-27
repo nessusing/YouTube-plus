@@ -226,10 +226,10 @@ describe('audio', () => {
 
   it('F-27-AC8 failed audio leaves the text alone and can be tried again', async () => {
     const c = notebook();
-    c.makeAudio.mockRejectedValueOnce(fail('transient'));
+    c.makeAudio.mockRejectedValueOnce(fail('blocked'));
     const { svc } = setup(c);
     await svc.start([video('a')], LIST, { ...CHAT, audio: true });
-    await until(async () => expect((await reports())[0]?.audio).toMatchObject({ state: 'error', error: 'transient' }));
+    await until(async () => expect((await reports())[0]?.audio).toMatchObject({ state: 'error', error: 'blocked' }));
     const [r] = await reports();
     expect(r!.digest!.body).toContain('When a tram is right');
     await svc.makeAudio(r!.id, 'brief');
@@ -252,6 +252,203 @@ describe('audio', () => {
     await until(async () => expect(c.makeAudio).toHaveBeenCalledTimes(3));
     ready.add('audio2').add('audio3');
     await until(async () => expect((await reports()).every((r) => r.audio?.state === 'ready')).toBe(true));
+  });
+});
+
+describe('trouble after something was submitted (F-27-AC21)', () => {
+  const AUDIO = { ...CHAT, audio: true };
+  const REPORT: DigestOptions = { ...CHAT, text: 'report' };
+  const lost = () => new NotebookError('transient', 'no reply');
+  const settle = () => new Promise((r) => setTimeout(r, 60));
+  /** Like the real one: submitting puts a new artifact in the notebook, whether or not the reply arrives. */
+  function keeping(c = notebook()) {
+    const rows: { id: string; kind: 'audio' | 'report'; status: number; text?: string; url?: string; seconds?: number }[] = [];
+    const add = (kind: 'audio' | 'report') => {
+      const id = `${kind}${rows.length + 1}`;
+      rows.push({ id, kind, status: 3, ...(kind === 'audio' ? { url: 'https://a', seconds: 90 } : { text: ANSWER }) });
+      return id;
+    };
+    c.artifacts.mockImplementation(async () => [...rows] as never);
+    c.makeAudio.mockImplementation(async () => add('audio'));
+    c.makeReport.mockImplementation(async () => add('report'));
+    return { c, rows, add };
+  }
+  const only = async () => (await reports())[0]!;
+
+  it.each(['transient', 'blocked', 'auth', 'quota'] as const)('F-27-AC21 waiting for audio meets "%s": it says so, keeps the notebook, and goes on later without another submission', async (code) => {
+    const { c } = keeping();
+    const { svc } = setup(c);
+    c.makeAudio.mockImplementationOnce(async () => {
+      c.artifacts.mockRejectedValueOnce(fail(code));
+      return 'audio1';
+    });
+    await svc.start([video('a')], LIST, AUDIO);
+    await until(async () => expect((await only()).audio).toMatchObject({ state: 'making', waiting: code, artifactId: 'audio1' }));
+    await settle();
+    expect(c.removeNotebook).not.toHaveBeenCalled();
+    expect(await fakeBrowser.alarms.getAll()).toHaveLength(1);
+    c.artifacts.mockResolvedValue([{ id: 'audio1', kind: 'audio', status: 3, url: 'https://a', seconds: 90 }] as never);
+    await svc.resume();
+    await until(async () => expect((await only()).audio?.state).toBe('ready'));
+    expect((await only()).audio).not.toHaveProperty('waiting');
+    expect(c.makeAudio).toHaveBeenCalledOnce();
+    await until(async () => expect(c.removeNotebook).toHaveBeenCalledWith('nb1'));
+  });
+
+  it('F-27-AC21 waiting for a report survives it too, over a restart', async () => {
+    const { c, add } = keeping();
+    const { svc, again } = setup(c);
+    c.makeReport.mockImplementationOnce(async () => {
+      c.artifacts.mockRejectedValueOnce(lost());
+      return add('report');
+    });
+    await svc.start([video('a')], LIST, REPORT);
+    await until(async () => expect(await only()).toMatchObject({ stage: 'text', waiting: 'transient' }));
+    expect((await state()).failed).toEqual({});
+    await again().resume();
+    await done();
+    expect(await only()).not.toHaveProperty('waiting');
+    expect(c.makeReport).toHaveBeenCalledOnce();
+  });
+
+  it('F-27-AC21 a broken download is taken up again, the audio not made twice', async () => {
+    const { c } = keeping();
+    c.download.mockRejectedValueOnce(lost());
+    const { svc } = setup(c);
+    await svc.start([video('a')], LIST, AUDIO);
+    await until(async () => expect((await only()).audio).toMatchObject({ state: 'making', waiting: 'transient' }));
+    await settle();
+    expect(c.removeNotebook).not.toHaveBeenCalled();
+    await svc.resume();
+    await until(async () => expect((await only()).audio?.state).toBe('ready'));
+    expect(c.makeAudio).toHaveBeenCalledOnce();
+  });
+
+  it('F-27-AC21 a failure Notebook reports ends it, and so does taking too long while it answers', async () => {
+    const { c, rows } = keeping();
+    c.makeAudio.mockImplementationOnce(async () => {
+      rows.push({ id: 'bad', kind: 'audio', status: 4 });
+      return 'bad';
+    });
+    const { svc } = setup(c);
+    await svc.start([video('a')], LIST, AUDIO);
+    await until(async () => expect((await only()).audio).toMatchObject({ state: 'error', error: 'protocol' }));
+    rows.push({ id: 'slow', kind: 'audio', status: 2 });
+    const base = { ...video('b'), createdAt: 1, mode: 'chat', stage: 'done', unread: true, chat: [], notebookId: 'nb', sourceId: 's', nbReady: true, digest: { body: 'x', questions: [] } };
+    const making = (minutes: number) => ({ state: 'making', voice: 'brief', at: 1, artifactId: 'slow', sent: { at: Date.now() - minutes * 60_000, had: [] } });
+    await fakeBrowser.storage.local.set({ [`${REPORT_PREFIX}late`]: { ...base, id: 'late', audio: making(31) }, [`${REPORT_PREFIX}early`]: { ...base, id: 'early', audio: making(29) } });
+    await setup(c).svc.resume();
+    const audio = async (id: string) => (await reports()).find((r) => r.id === id)?.audio;
+    await until(async () => expect(await audio('late')).toMatchObject({ state: 'error', error: 'transient' }));
+    expect(await audio('early')).toMatchObject({ state: 'making' });
+  });
+
+  it('F-27-AC21 24 hours after submitting it gives up on a Notebook it cannot reach', async () => {
+    const { c } = keeping();
+    c.artifacts.mockRejectedValue(lost());
+    const item = (id: string, hours: number) => ({
+      ...video(id), id, createdAt: 1, mode: 'report', stage: 'text', unread: true, chat: [], notebookId: `nb-${id}`, sourceId: 's', nbReady: true, artifactId: 'x', sent: { at: Date.now() - hours * 3_600_000, had: [] },
+    });
+    await fakeBrowser.storage.local.set({ [`${REPORT_PREFIX}old`]: item('old', 25), [`${REPORT_PREFIX}new`]: item('new', 23) });
+    await setup(c).svc.resume();
+    await until(async () => expect((await state()).failed.old?.code).toBe('transient'));
+    await settle();
+    expect((await reports()).map((r) => [r.id, r.waiting])).toEqual([['new', 'transient']]);
+    expect(c.removeNotebook.mock.calls).toEqual([['nb-old']]);
+  });
+
+  it.each([['audio', AUDIO], ['report', REPORT]] as const)('F-27-AC21 the reply to submitting %s is lost: what it started is found and used', async (kind, options) => {
+    const { c, add } = keeping();
+    const make = kind === 'audio' ? c.makeAudio : c.makeReport;
+    make.mockImplementationOnce(async () => {
+      add(kind);
+      throw kind === 'audio' ? lost() : new NotebookError('protocol', 'no id', true);
+    });
+    const { svc } = setup(c);
+    await svc.start([video('a')], LIST, options);
+    await done();
+    if (kind === 'audio') await until(async () => expect((await only()).audio?.state).toBe('ready'));
+    expect(make).toHaveBeenCalledOnce();
+    expect(c.createNotebook).toHaveBeenCalledOnce();
+  });
+
+  it('F-27-AC21 the worker stops before noting what it submitted: the next one finds it', async () => {
+    const { c, add } = keeping();
+    c.makeReport.mockImplementationOnce(() => {
+      add('report');
+      return new Promise(() => {});
+    });
+    const { svc, again } = setup(c);
+    await svc.start([video('a')], LIST, REPORT);
+    await until(async () => expect(c.makeReport).toHaveBeenCalledOnce());
+    await again().resume();
+    await done();
+    expect(c.makeReport).toHaveBeenCalledOnce();
+  });
+
+  it('F-27-AC21 nothing came of it: submitted once more, and only once; one that was there before does not count', async () => {
+    const { c, rows } = keeping();
+    rows.push({ id: 'before', kind: 'audio', status: 3, url: 'https://old', seconds: 1 });
+    c.makeAudio.mockRejectedValue(lost());
+    const { svc } = setup(c);
+    await svc.start([video('a')], LIST, AUDIO);
+    await until(async () => expect((await only()).audio).toMatchObject({ state: 'error', error: 'transient' }));
+    expect(c.makeAudio).toHaveBeenCalledTimes(2);
+    expect(c.download).not.toHaveBeenCalled();
+    // Asked for again by hand, it starts afresh.
+    c.makeAudio.mockReset().mockResolvedValue('before');
+    await svc.makeAudio((await only()).id, 'brief');
+    await until(async () => expect((await only()).audio?.state).toBe('ready'));
+    expect(c.makeAudio).toHaveBeenCalledOnce();
+  });
+
+  it('F-27-AC21 refused outright: not looked for, not sent again', async () => {
+    const { c } = keeping();
+    c.makeAudio.mockRejectedValue(fail('quota'));
+    const { svc } = setup(c);
+    await svc.start([video('a')], LIST, AUDIO);
+    await until(async () => expect((await only()).audio).toMatchObject({ state: 'error', error: 'quota' }));
+    expect(c.makeAudio).toHaveBeenCalledOnce();
+  });
+
+  it('F-27-AC15 two without the usage for their audio both say so, instead of waiting for each other', async () => {
+    const { c } = keeping();
+    c.quota.mockResolvedValue({ ...plenty, can: { chat: true, report: true, audio: false } });
+    const { svc } = setup(c);
+    await svc.start(['a', 'b'].map(video), LIST, AUDIO);
+    await until(async () => expect((await reports()).map((r) => r.audio?.error)).toEqual(['quota', 'quota']));
+    expect(c.makeAudio).not.toHaveBeenCalled();
+  });
+
+  it('F-27-AC21 audio that waits still counts towards the two at once', async () => {
+    const { c } = keeping();
+    c.download.mockRejectedValue(lost());
+    const { svc } = setup(c);
+    await svc.start(['a', 'b', 'c'].map(video), LIST, AUDIO);
+    await until(async () => expect((await reports()).filter((r) => r.audio?.waiting)).toHaveLength(2));
+    await svc.resume();
+    await settle();
+    expect(c.makeAudio).toHaveBeenCalledTimes(2);
+    c.download.mockResolvedValue(new Blob(['sound']));
+    await svc.resume();
+    await until(async () => expect((await reports()).every((r) => r.audio?.state === 'ready')).toBe(true));
+    expect(c.makeAudio).toHaveBeenCalledTimes(3);
+  });
+
+  it('F-27-AC21 F-27-AC18 a notebook whose creation got no reply, and that cannot be looked for now, is deleted once it is found, also by a new worker', async () => {
+    const c = notebook();
+    c.createNotebook.mockRejectedValueOnce(lost());
+    c.findNotebook.mockRejectedValue(lost());
+    const { svc, again } = setup(c);
+    await svc.start([video('a')], LIST, CHAT);
+    await until(async () => expect((await state()).failed.a?.code).toBe('transient'));
+    await until(async () => expect(await reports()).toHaveLength(0));
+    await settle();
+    expect(await fakeBrowser.alarms.getAll()).toHaveLength(1);
+    c.findNotebook.mockReset().mockResolvedValueOnce('nb-lost').mockResolvedValue(undefined);
+    await again().resume();
+    await until(async () => expect(c.removeNotebook).toHaveBeenCalledWith('nb-lost'));
+    await until(async () => expect(await fakeBrowser.alarms.getAll()).toHaveLength(0));
   });
 });
 

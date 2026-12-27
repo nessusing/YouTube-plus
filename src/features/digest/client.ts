@@ -87,7 +87,7 @@ export class NotebookClient {
       throw new NotebookError('transient', `${id}: ${message(e)}`);
     });
     const f = frames(raw, id)[0];
-    if (!f) throw new NotebookError('protocol', `${id}: no reply in ${raw.length} bytes`);
+    if (!f) throw new NotebookError('protocol', `${id}: no reply in ${raw.length} bytes`, true);
     if (f.status !== undefined) throw new NotebookError(mapStatus(f.status), `${id}: status ${f.status}`);
     return f.data;
   }
@@ -117,13 +117,13 @@ export class NotebookClient {
 
   async makeReport(notebookId: string, sourceId: string, title: string, prompt: string): Promise<string> {
     const id = madeArtifact(await this.rpc(RPC.makeArtifact, reportParams(notebookId, sourceId, title, prompt), notebookId));
-    if (!id) throw new NotebookError('protocol', 'report: no id');
+    if (!id) throw new NotebookError('protocol', 'report: no id', true);
     return id;
   }
 
   async makeAudio(notebookId: string, sourceId: string, voice: Voice, lang: string): Promise<string> {
     const id = madeArtifact(await this.rpc(RPC.makeArtifact, audioParams(notebookId, sourceId, voice, lang), notebookId));
-    if (!id) throw new NotebookError('protocol', 'audio: no id');
+    if (!id) throw new NotebookError('protocol', 'audio: no id', true);
     return id;
   }
 

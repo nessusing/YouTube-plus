@@ -33,7 +33,9 @@ export interface Digest {
   questions: string[];
 }
 
-export interface Turn { q: string; a: string }
+export interface WebSource { title: string; url: string }
+/** sources: web pages Notebook found that the answer itself does not link to (F-27-AC20). */
+export interface Turn { q: string; a: string; sources?: WebSource[] }
 
 export interface AudioInfo {
   state: 'making' | 'ready' | 'error';
@@ -66,6 +68,8 @@ export interface Report extends VideoInfo {
   nbReady?: boolean;
   /** Its conversation already knows the report. */
   primed?: boolean;
+  /** Its Web switch, as last set (F-27-AC20). */
+  web?: boolean;
   /** Kept until then for the next question. */
   idleUntil?: number;
   /** The Reports artifact being written (mode report). */

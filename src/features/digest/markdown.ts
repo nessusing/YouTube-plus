@@ -5,7 +5,7 @@ type Block = HTMLElement;
 
 function inline(text: string): (Node | string)[] {
   const out: (Node | string)[] = [];
-  const re = /(\*\*|__)(.+?)\1|(\*|_)(?=\S)(.+?)(?<=\S)\3(?!\w)|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+  const re = /(\*\*|__)(.+?)\1|(\*|_)(?=\S)(.+?)(?<=\S)\3(?!\w)|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)/g;
   let from = 0;
   for (const m of text.matchAll(re)) {
     // snake_case is not emphasis

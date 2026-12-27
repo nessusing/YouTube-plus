@@ -217,7 +217,7 @@ describe('managing', () => {
 
   it('F-27-AC13 asking: the answer grows, then stays; all under the report; suggestions go once used; Copy takes the answers along', async () => {
     byText('.suggest button', 'Why so?').click();
-    expect(ports[0]!.sent).toEqual([{ id: 'r2', q: 'Why so?' }]);
+    expect(ports[0]!.sent).toEqual([{ id: 'r2', q: 'Why so?', web: true }]);
     // Its notebook is gone: say what takes a moment (F-27-AC18).
     expect($('.answer').textContent).toMatch(/reads the video again first/);
     ports[0]!.reply({ text: 'Because' });
@@ -228,12 +228,34 @@ describe('managing', () => {
     expect(all('.question')).toHaveLength(1);
     expect(all('.suggest button')).toHaveLength(0);
     // One column: the report, then the follow-ups, then the box to ask in (D-058).
-    expect([...$('#article').children].map((e) => e.id)).toEqual(['report', 'ask']);
-    expect([...$('#ask').children].map((e) => e.id)).toEqual(['ask-title', 'turns', 'ask-form']);
+    expect([...$('#article').children].map((e) => e.id)).toEqual(['report', 'ask', 'ask-form']);
+    expect([...$('#ask').children].map((e) => e.id)).toEqual(['ask-title', 'turns']);
     const writeText = vi.fn(async (_: string) => {});
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     byText('.pill', 'Copy').click();
     expect(writeText.mock.calls[0]![0]).toMatch(/## Part\n- fact\n\n## Why so\?\n\nBecause of X\.$/);
+  });
+
+  it('F-27-AC20 the Web switch is on at first; turned off it is remembered and sent along; web pages are listed and copied', async () => {
+    const web = $<HTMLInputElement>('#ask-web');
+    expect($('#ask-menu').hidden).toBe(true);
+    $('#ask-tools').click();
+    expect($('#ask-menu').hidden).toBe(false);
+    expect(web.checked).toBe(true);
+    web.click();
+    expect(localStorage.getItem('digest-web')).toBe('off');
+    $<HTMLInputElement>('#ask-input').value = 'Offline?';
+    $('#ask-form').dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(ports.at(-1)!.sent).toEqual([{ id: 'r2', q: 'Offline?', web: false }]);
+    ports.at(-1)!.reply({ done: true });
+    web.click();
+    expect(localStorage.getItem('digest-web')).toBe('on');
+    await put(report('r2', { chat: [{ q: 'Why so?', a: 'Because.', sources: [{ title: 'Tram', url: 'https://example.org/tram' }] }] }));
+    expect($('.sources a').getAttribute('href')).toBe('https://example.org/tram');
+    const writeText = vi.fn(async (_: string) => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    byText('.pill', 'Copy').click();
+    expect(writeText.mock.calls[0]![0]).toMatch(/Because\.\n\nWeb sources\n- \[Tram\]\(https:\/\/example\.org\/tram\)$/);
   });
 
   it('F-27-AC13 a failed question says why and can be asked again', () => {

@@ -96,7 +96,7 @@ select { height: 36px; border: 1px solid var(--line); border-radius: 8px; backgr
 /* The scrollbar's width is kept on both sides, so the margins stay equal. */
 article { overflow-y: auto; scrollbar-gutter: stable both-edges; padding: 8px 32px 0; display: flex; flex-direction: column;
   background: var(--bg); color: var(--fg); font-family: Roboto, "LXGW WenKai Screen", Arial, sans-serif; }
-#report, #ask { width: 100%; max-width: 720px; margin-inline: auto; }
+#report, #ask, #ask-form { width: 100%; max-width: 720px; margin-inline: auto; }
 .hero { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 20px; align-items: center; }
 .hero .thumb { border-radius: 12px; }
 h1 { font-size: 26px; line-height: 34px; margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
@@ -137,7 +137,17 @@ h1 { font-size: 26px; line-height: 34px; margin: 0; text-wrap: balance; overflow
 .suggest { display: flex; flex-wrap: wrap; gap: 8px; font-size: 14px; line-height: 20px; }
 .suggest button { border: 1px solid var(--line); border-radius: 18px; padding: 7px 14px; text-align: left; }
 .suggest button:hover { background: var(--chip); }
-#ask form { position: sticky; bottom: 0; display: flex; gap: 8px; padding: 12px 0 16px; background: var(--bg); }
+/* A child of the scrolling pane itself: inside #ask it would only stick while that is in view (F-27-AC11). */
+#ask-form { position: sticky; bottom: 0; z-index: 3; flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 0 16px; background: var(--bg); }
+#ask-menu { top: auto; bottom: 48px; }
+#ask-menu label { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 8px 16px; cursor: pointer; }
+#ask-menu span { display: flex; align-items: center; gap: 12px; }
+.switch { appearance: none; flex: none; position: relative; width: 36px; height: 14px; margin: 0; border-radius: 8px; background: var(--chip2); cursor: pointer; }
+.switch::after { content: ""; position: absolute; top: -3px; left: 0; width: 20px; height: 20px; border-radius: 50%; background: var(--muted); transition: transform .1s; }
+.switch:checked { background: color-mix(in srgb, var(--link) 50%, transparent); }
+.switch:checked::after { transform: translateX(16px); background: var(--link); }
+.sources { font-size: 14px; line-height: 20px; }
+.sources ul { margin: 4px 0 0; }
 #ask-input { flex: 1; height: 44px; border: 0; border-radius: 22px; background: var(--chip); padding: 0 18px; font-size: 16px; }
 
 footer { grid-area: foot; border-top: 1px solid var(--line); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 8px 24px; position: relative; }

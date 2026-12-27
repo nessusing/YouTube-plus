@@ -33,8 +33,12 @@
         <section id="ask">
           <h2 id="ask-title"></h2>
           <div id="turns" aria-live="polite"></div>
-          <form id="ask-form"><input id="ask-input" autocomplete="off" /><button class="icon" id="ask-send"></button></form>
         </section>
+        <form id="ask-form">
+          <div class="menu"><button class="icon" type="button" id="ask-tools" aria-haspopup="true"></button><ul id="ask-menu" hidden><li><label><span id="web-label"></span><input class="switch" type="checkbox" role="switch" id="ask-web" /></label></li></ul></div>
+          <input id="ask-input" autocomplete="off" />
+          <button class="icon" id="ask-send"></button>
+        </form>
       </article>
     </main>
     <footer id="player" hidden>

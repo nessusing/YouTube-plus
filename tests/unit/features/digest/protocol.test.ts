@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addedSource, artifactRows, audioParams, digestPrompt, frames, mapStatus, notebookSources, parseDigest, parseQuota, speechLang, stripCitations } from '@/features/digest/protocol';
-import { ANSWER, audioRow, frame, NOTEBOOK, quotaReply, reportRow, SOURCE, sourceRow } from './helpers';
+import { addedSource, artifactRows, askPrompt, audioParams, digestPrompt, frames, mapStatus, notebookSources, parseAnswer, parseDigest, parseQuota, speechLang, stripCitations } from '@/features/digest/protocol';
+import { ANSWER, audioRow, frame, importCard, NOTEBOOK, quotaReply, reportRow, SOURCE, sourceRow } from './helpers';
 
 describe('Notebook replies', () => {
   it('F-27-AC6 reads the data of our own reply, or the status it failed with', () => {
@@ -79,5 +79,36 @@ describe('the report text', () => {
     expect(speechLang('Trams are back', 'en')).toBe('en');
     expect(speechLang('Las tranvías vuelven', 'es')).toBe('es');
     expect(speechLang('???', 'und')).toBe('en');
+  });
+});
+
+describe('web search', () => {
+  const report = { id: 'src-report', title: 'Research Report: Trams', url: 'https://contribution.usercontent.google.com/x' };
+  const wiki = { id: 'src-1', title: 'Tram - Wikipedia', url: 'https://en.wikipedia.org/wiki/Tram_(vehicle)' };
+
+  it('F-27-AC20 the import card is not shown; its web pages become sources, without Notebook\'s own report', () => {
+    const raw = `Built in **1881** [1].\n\n📥 The full research report is in the import card below.\n\n${importCard(report, wiki, wiki)}`;
+    expect(parseAnswer(raw)).toEqual({ a: 'Built in **1881**.', sources: [{ title: wiki.title, url: wiki.url }] });
+  });
+
+  it('F-27-AC20 no half card while the answer arrives, nor when it is cut off; pages already linked are not listed twice', () => {
+    const card = importCard(wiki);
+    for (const n of [1, 5, 11, 40]) expect(parseAnswer(`In 1881.\n${card.slice(0, n)}`)).toEqual({ a: 'In 1881.' });
+    expect(parseAnswer(`Where a < b`).a).toBe('Where a < b');
+    expect(parseAnswer(`See [Tram](${wiki.url}).${card}`)).toEqual({ a: `See [Tram](${wiki.url}).` });
+  });
+
+  it('F-27-AC20 only web addresses become links', () => {
+    expect(parseAnswer(`x${importCard({ id: 'a', title: 'bad', url: 'javascript:alert(1)' })}`)).toEqual({ a: 'x' });
+  });
+
+  it('F-27-AC20 on: search at once, without asking; off: the question alone, from the video', () => {
+    const fresh = { digest: { body: 'B', questions: [] }, turns: [] };
+    for (const p of [askPrompt('Why?', true), askPrompt('Why?', true, fresh)]) {
+      expect(p).toMatch(/Why\?\n\nSearch the web for this now, without asking me first/);
+    }
+    expect(askPrompt('Why?', false)).toBe('Why?');
+    expect(askPrompt('Why?', false, fresh)).toMatch(/from the video/);
+    expect(askPrompt('Why?', false, fresh)).not.toMatch(/web/);
   });
 });

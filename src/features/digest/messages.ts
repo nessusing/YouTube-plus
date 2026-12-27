@@ -40,5 +40,5 @@ export const isDigestTabRequest = (m: unknown): m is DigestTabRequest => (m as {
 
 /** A follow-up question (F-27-AC13): the answer comes back in pieces. */
 export const ASK_PORT = 'YouTube+/digest-ask';
-export interface AskRequest { id: string; q: string }
+export interface AskRequest { id: string; q: string; web: boolean }
 export type AskReply = { text: string } | { done: true } | { error: string };

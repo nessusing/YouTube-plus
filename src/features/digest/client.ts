@@ -4,7 +4,7 @@
 import { extractTokens, mapHttpStatus } from '@/features/tldr/protocol';
 import {
   addedSource, addVideoParams, answerText, artifactRows, artifactsParams, audioParams, chatParams, createdId, createParams, frames,
-  getParams, listParams, madeArtifact, mapStatus, notebookCount, notebookEnding, notebookSources, parseQuota, quotaParams, removeParams, reportParams, RPC,
+  getParams, listParams, madeArtifact, mapStatus, notebookCount, notebookEnding, notebookSources, parseQuota, quotaParams, removeParams, reportParams, RPC, webParams,
   type ArtifactRow, type SourceRow,
 } from './protocol';
 import { NotebookError, type Quota, type Voice } from './types';
@@ -149,6 +149,11 @@ export class NotebookClient {
     } catch (e) {
       if (!(e instanceof NotebookError) || e.code !== 'gone') throw e;
     }
+  }
+
+  /** Whether this notebook's chat may search the web (F-27-AC20). */
+  async setWeb(notebookId: string, on: boolean): Promise<void> {
+    await this.rpc(RPC.setTool, webParams(notebookId, on), notebookId);
   }
 
   async findNotebook(titleEnd: string): Promise<string | undefined> {

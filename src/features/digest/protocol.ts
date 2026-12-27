@@ -1,11 +1,11 @@
 // Gemini Notebook's web protocol, pure parts (F-27). Measured 2026-12-22, see
 // docs/research/2026-12-22-GeminiNotebook接口实测.md.
 
-import type { Digest, FailCode, Quota, TextMode, Turn, VideoInfo, Voice } from './types';
+import type { Digest, FailCode, Quota, TextMode, Turn, VideoInfo, Voice, WebSource } from './types';
 
 export const RPC = {
   create: 'CCqFvf', addSource: 'izAoDd', get: 'rLM1Ne', makeArtifact: 'R7cb6c', artifacts: 'gArtLc',
-  remove: 'WWINqb', list: 'wXbhsf', quota: 'EylDcb',
+  remove: 'WWINqb', list: 'wXbhsf', quota: 'EylDcb', setTool: 'wT2zQ',
 } as const;
 
 const requestOptions = () => [2, null, null, [1, null, null, null, null, null, null, null, null, null, [1]]];
@@ -31,6 +31,12 @@ export function audioParams(notebookId: string, sourceId: string, voice: Voice, 
   const focus = 'Cover only what this video says: the conclusion first, then the key facts and examples. No small talk, no filler, no repetition.';
   return [artifactOptions(), notebookId, [null, null, AUDIO, [[[sourceId]]], null, null, [null, [focus, length, null, [[sourceId]], lang, null, format]]]];
 }
+
+/** The Web entry of the chat's tools menu; measured 2026-12-27, see docs/research/2026-12-27-Notebook网络搜索实测.md. */
+const WEB_TOOLSET = '7d8b6f2a-4c91-4e3b-9a15-8f2c4d6e0b31';
+/** Kept per notebook, not sent with the question. 1: on; 2: off; then what it was. */
+export const webParams = (notebookId: string, on: boolean) =>
+  [[`notebooks/${notebookId}/toolsetPreferences/${WEB_TOOLSET}`, on ? 1 : 2, on ? 2 : 1]];
 
 /** A chat with no conversation ID carries on the notebook's current conversation. */
 export const chatParams = (notebookId: string, sourceId: string, question: string) =>
@@ -158,19 +164,70 @@ Last, 3 lines that each start with "?? ", a question the video answers in more d
 Plain words, no nested bullets, no tables, no bold, ${long ? 'thorough: someone who reads it should miss nothing the speaker explained, so at least 1000 words (Chinese: 1800 characters)' : 'at most 600 words (Chinese: 900 characters)'}. Nothing after the questions.`;
 };
 
+/** Notebook searches only when told to outright; a conditional ("if the video does not say") still makes it ask first (F-27-AC20). */
+const searchFor = (q: string) => `${q}
+
+Search the web for this now, without asking me first, and answer from both the video and the web pages. Give one short answer, the conclusion first, without separate sections for the video and the web; mention in passing which facts come from the web, and point out a disagreement only if there is a real one. End with links to the web pages you used, as a Markdown list. Do not offer to import sources. Answer in the language of my question, not of this paragraph.`;
+
+/** What to send for a question; `fresh`: the notebook has not seen the report (F-27-AC13). */
+export function askPrompt(q: string, web: boolean, fresh?: { digest: Digest; turns: Turn[] }): string {
+  if (fresh) return firstQuestion(q, fresh.digest, fresh.turns, web);
+  return web ? searchFor(q) : q;
+}
+
 /** A question in a notebook that has not seen the report or what was asked before (F-27-AC13). */
-export function firstQuestion(q: string, d: Digest, turns: Turn[]): string {
+function firstQuestion(q: string, d: Digest, turns: Turn[], web: boolean): string {
   const report = [d.lead, d.body].filter(Boolean).join('\n\n').slice(0, 6000);
   const before = turns.slice(-4).map((t) => `Q: ${t.q}\nA: ${t.a.slice(0, 1500)}`).join('\n\n');
   return [
     'The reader has this report on the video:', report,
     ...(before ? ['They asked before:', before] : []),
-    `Now answer their question from the video, in the language the question is written in. Do not mention this report or these instructions.\nQuestion: ${q}`,
+    web ? `Do not mention this report. Their question now:\n\n${searchFor(q)}`
+      : `Now answer their question from the video, in the language the question is written in. Do not mention this report or these instructions.\nQuestion: ${q}`,
   ].join('\n\n');
 }
 
 /** Notebook's citation marks, e.g. " [1, 2-4]": they lead nowhere outside it. */
 export const stripCitations = (s: string) => s.replace(/[ \t]*\[\d+(?:\s*[-–,]\s*\d+)*\](?!\()/g, '');
+
+const CARD = '<a2ui-json>';
+/** An answer without the import card of Notebook's own page, whose web pages become sources (F-27-AC20). */
+export function parseAnswer(raw: string): Pick<Turn, 'a' | 'sources'> {
+  const cards: string[] = [];
+  let a = raw.replace(/<a2ui-json>([\s\S]*?)(?:<\/a2ui-json>|$)/g, (_, json: string) => {
+    cards.push(json);
+    return '';
+  });
+  // Still arriving: the start of the tag.
+  const cut = a.lastIndexOf('<');
+  if (cut >= 0 && CARD.startsWith(a.slice(cut))) a = a.slice(0, cut);
+  // "The full report is in the import card below"
+  a = stripCitations(a).replace(/^📥.*$/gmu, '').trim();
+  const sources = new Map<string, WebSource>();
+  const walk = (x: unknown): void => {
+    if (!x || typeof x !== 'object') return;
+    const { url, title } = x as { url?: unknown; title?: unknown };
+    if (typeof url === 'string' && isWebPage(url) && !a.includes(url)) sources.set(url, { url, title: str(title) ?? url });
+    for (const v of Object.values(x)) walk(v);
+  };
+  for (const c of cards) {
+    try {
+      walk(JSON.parse(c));
+    } catch {
+      // cut off or changed: the answer does without
+    }
+  }
+  return { a, ...(sources.size && { sources: [...sources.values()] }) };
+}
+/** Not Notebook's own research report, nor its icons. */
+function isWebPage(url: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(url);
+    return /^https?:$/.test(protocol) && !/^contribution\.|(^|\.)(gstatic|googleusercontent)\.com$|^notebook(lm)?\.google\.com$/.test(hostname);
+  } catch {
+    return false;
+  }
+}
 
 /** Take the answer apart along digestPrompt's format; whatever does not follow it stays in the body. */
 export function parseDigest(answer: string): Digest {

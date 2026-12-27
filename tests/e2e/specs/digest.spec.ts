@@ -112,9 +112,43 @@ test('F-27-AC1 F-27-AC2 on the home page too; switched off, entry and button are
   }
 });
 
-test('F-27-AC6 F-27-AC7 F-27-AC13 F-27-AC14 F-27-AC18 a real report: made, off the list, asked about, deleted with its notebook', async ({ open, ctx, account, lists }) => {
+test('F-27-AC11 F-27-AC20 the question box stays at the bottom wherever the report is scrolled; its Web switch is on and remembered', async ({ ctx }) => {
+  const key = 'digest/report/e2e-long';
+  const body = Array.from({ length: 60 }, (_, i) => `## Part ${i}\n- A fact.`).join('\n\n');
+  await storageSet(ctx, 'local', { [key]: { id: 'e2e-long', videoId: TALK, title: 'Long', createdAt: Date.now(), stage: 'done', mode: 'chat', unread: false, chat: [], digest: { body, questions: [] } } });
+  const page = await openReports(ctx);
+  try {
+    const input = page.locator('#ask-input');
+    const pane = page.locator('#article');
+    const gap = async () => {
+      const a = (await pane.boundingBox())!;
+      const b = (await input.boundingBox())!;
+      return Math.round(a.y + a.height - b.y - b.height);
+    };
+    await expect(page.locator('h1')).toHaveText('Long');
+    const top = await gap();
+    expect(top).toBeGreaterThanOrEqual(0);
+    expect(top).toBeLessThan(40);
+    for (const part of [0.5, 1]) {
+      await pane.evaluate((e, p) => { e.scrollTop = (e.scrollHeight - e.clientHeight) * p; }, part);
+      expect(Math.abs((await gap()) - top)).toBeLessThanOrEqual(1);
+    }
+    await page.locator('#ask-tools').click();
+    await expect(page.locator('#ask-web')).toBeChecked();
+    await page.screenshot({ path: test.info().outputPath('web-switch.png') });
+    await page.locator('#ask-web').uncheck();
+    await page.reload();
+    await expect(page.locator('#ask-web')).not.toBeChecked();
+  } finally {
+    await page.evaluate(() => localStorage.removeItem('digest-web'));
+    await storageRemove(ctx, 'local', key);
+    await page.close();
+  }
+});
+
+test('F-27-AC6 F-27-AC7 F-27-AC13 F-27-AC14 F-27-AC18 F-27-AC20 a real report: made, off the list, asked about, deleted with its notebook', async ({ open, ctx, account, lists }) => {
   test.skip(!REAL, 'spends Notebook usage: set YTPP_E2E_NOTEBOOK=1');
-  test.setTimeout(REAL === 'audio' ? 600_000 : 180_000);
+  test.setTimeout(REAL === 'audio' ? 600_000 : 300_000);
   const id = await lists.create([TALK], 'digest-real');
   await useList(ctx, account.me.key, id);
   await open('/');
@@ -139,6 +173,21 @@ test('F-27-AC6 F-27-AC7 F-27-AC13 F-27-AC14 F-27-AC18 a real report: made, off t
   await page.locator('#ask-send').click();
   await expect(page.locator('#ask-send')).toBeEnabled({ timeout: 60_000 });
   await expect(page.locator('.answer')).toHaveText(/\w{4,}/);
+  // F-27-AC20: not in the video, so looked up without asking first; switched off, not.
+  await page.locator('#ask-input').fill('Which university did the speaker attend?');
+  await page.locator('#ask-send').click();
+  await expect(page.locator('#ask-send')).toBeEnabled({ timeout: 90_000 });
+  await expect(page.locator('.answer').last()).toContainText('Harvard');
+  await expect(page.locator('.answer').last().locator('a[href^="http"]').first()).toBeVisible();
+  await expect(page.locator('#turns')).not.toContainText('a2ui');
+  await page.locator('#ask-tools').click();
+  await page.locator('#ask-web').uncheck();
+  await page.locator('#ask-input').fill('Search the web: how many people live in New York City?');
+  await page.locator('#ask-send').click();
+  await expect(page.locator('#ask-send')).toBeEnabled({ timeout: 60_000 });
+  await expect(page.locator('.answer').last().locator('a')).toHaveCount(0);
+  await expect(page.locator('.answer').last()).not.toContainText(/\d(\.\d+)? million/);
+  await page.evaluate(() => localStorage.removeItem('digest-web'));
   await page.screenshot({ path: test.info().outputPath('report.png') });
   await test.info().attach('report', { body: await page.locator('#article').innerText(), contentType: 'text/plain' });
   await test.info().attach('answer', { body: await page.locator('#turns').innerText(), contentType: 'text/plain' });

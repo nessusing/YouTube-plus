@@ -11,7 +11,7 @@ import { renderMarkdown } from '@/features/digest/markdown';
 import { ASK_PORT, sendDigest, type AskReply, type AskRequest } from '@/features/digest/messages';
 import {
   NOTEBOOK_LIMIT, NOTEBOOK_WARN_AT, QUEUE_KEY, REPORT_PREFIX, STATE_KEY, type DigestStatus, type FailCode, type FailedMap, type QueueSnapshot, type Quota,
-  type Report, type TextMode, type VideoInfo, type Voice,
+  type Report, type TextMode, type VideoInfo, type Voice, type WebSource,
 } from '@/features/digest/types';
 
 await initLang(() => location.reload());
@@ -35,6 +35,8 @@ const ICONS = {
   back: 'M20 11H7.800l5.600-5.600L12 4l-8 8 8 8 1.400-1.400L7.800 13H20z', send: 'M3 20.500v-6.800L12 12 3 10.300V3.500L22 12z',
   redo: 'M17.600 6.400A8 8 0 1 0 19.700 14h-2.100A6 6 0 1 1 12 6c1.700 0 3.100.7 4.200 1.800L13 11h7V4z',
   more: 'M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+  tune: 'M3 17v2h6v-2zM3 5v2h10V5zm10 16v-2h8v-2h-8v-2h-2v6zM7 9v2H3v2h4v2h2V9zm14 4v-2H11v2zm-6-4h2V7h4V5h-4V3h-2z',
+  globe: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.900 6h-2.900a15.700 15.700 0 0 0-1.400-3.600A8 8 0 0 1 18.900 8zM12 4c.8 1.200 1.500 2.500 1.900 4h-3.800c.4-1.500 1.100-2.800 1.900-4zM4.300 14a8.200 8.200 0 0 1 0-4h3.400a16.500 16.500 0 0 0 0 4zm.8 2H8c.3 1.300.8 2.500 1.400 3.600A8 8 0 0 1 5.100 16zM8 8H5.100a8 8 0 0 1 4.300-3.600A15.700 15.700 0 0 0 8 8zm4 12c-.8-1.200-1.500-2.500-1.900-4h3.800c-.4 1.500-1.100 2.800-1.900 4zm2.300-6H9.700a14.700 14.700 0 0 1 0-4h4.600a14.700 14.700 0 0 1 0 4zm.3 5.600c.6-1.100 1.100-2.300 1.400-3.600h2.900a8 8 0 0 1-4.300 3.600zm1.800-5.600a16.500 16.500 0 0 0 0-4h3.400a8.200 8.200 0 0 1 0 4z',
   gear: 'M19.400 13a7.500 7.500 0 0 0 0-2l2.100-1.600-2-3.500-2.500 1a7.300 7.300 0 0 0-1.700-1L15 3.300h-4l-.4 2.600a7.300 7.300 0 0 0-1.700 1l-2.500-1-2 3.500L6.600 11a7.500 7.500 0 0 0 0 2l-2.100 1.600 2 3.500 2.500-1a7.300 7.300 0 0 0 1.700 1l.4 2.600h4l.4-2.600a7.300 7.300 0 0 0 1.700-1l2.500 1 2-3.500zM13 15.500a3.500 3.500 0 1 1 0-7 3.500 3.500 0 0 1 0 7z',
 };
 function icon(name: keyof typeof ICONS): SVGSVGElement {
@@ -286,7 +288,7 @@ function audioAction(r: Report): HTMLElement {
 
 function plainText(r: Report): string {
   const d = r.digest!;
-  return [r.title, `https://www.youtube.com/watch?v=${r.videoId}`, d.verdict, d.lead, d.body, ...r.chat.map((c) => `## ${c.q}\n\n${c.a}`)].filter(Boolean).join('\n\n');
+  return [r.title, `https://www.youtube.com/watch?v=${r.videoId}`, d.verdict, d.lead, d.body, ...r.chat.map((c) => [`## ${c.q}`, c.a, c.sources && `${t('digest.sources')}\n${c.sources.map((s) => `- [${s.title}](${s.url})`).join('\n')}`].filter(Boolean).join('\n\n'))].filter(Boolean).join('\n\n');
 }
 
 let drawn = '';
@@ -349,6 +351,17 @@ function removeReports(ids: string[]): void {
 
 const askInput = $<HTMLInputElement>('ask-input');
 
+/** The Web switch (F-27-AC20): on unless turned off, for every report. */
+const WEB_KEY = 'digest-web';
+const webSwitch = $<HTMLInputElement>('ask-web');
+webSwitch.checked = localStorage.getItem(WEB_KEY) !== 'off';
+webSwitch.addEventListener('change', () => localStorage.setItem(WEB_KEY, webSwitch.checked ? 'on' : 'off'));
+$('ask-tools').addEventListener('click', () => {
+  const was = $('ask-menu').hidden;
+  closeMenus();
+  $('ask-menu').hidden = !was;
+});
+
 function ask(q: string): void {
   const r = report();
   if (!r || !q || (asking.has(r.id) && !asking.get(r.id)!.error)) return;
@@ -372,12 +385,15 @@ function ask(q: string): void {
     } else end('error' in m ? (m.error as FailCode) : undefined);
   });
   port.onDisconnect.addListener(() => asking.get(id) === turn && !turn.error && end('transient'));
-  port.postMessage({ id, q } satisfies AskRequest);
+  port.postMessage({ id, q, web: webSwitch.checked } satisfies AskRequest);
 }
+
+const sourceList = (sources: WebSource[]) => el('div', { className: 'sources' }, el('small', { textContent: t('digest.sources') }),
+  el('ul', {}, ...sources.map((s) => el('li', {}, el('a', { href: s.url, target: '_blank', rel: 'noopener', textContent: s.title })))));
 
 function renderTurns(toEnd = false): void {
   const r = report();
-  $('ask').hidden = !r?.digest;
+  $('ask').hidden = $('ask-form').hidden = !r?.digest;
   if (!r?.digest) return;
   const box = $('turns');
   // The answers are in the video's language, like the report.
@@ -391,7 +407,7 @@ function renderTurns(toEnd = false): void {
   const saved = now && !now.error && r.chat.at(-1)?.q === now.q && r.chat.at(-1)!.a.startsWith(now.text.slice(0, 20)) && now.text;
   const asked = new Set([...r.chat.map((c) => c.q), now?.q]);
   box.replaceChildren(
-    ...r.chat.flatMap((c) => [el('div', { className: 'question', textContent: c.q }), el('div', { className: 'answer' }, ...renderMarkdown(c.a))]),
+    ...r.chat.flatMap((c) => [el('div', { className: 'question', textContent: c.q }), el('div', { className: 'answer' }, ...renderMarkdown(c.a), c.sources && sourceList(c.sources))]),
     ...(now && !saved ? [el('div', { className: 'question', textContent: now.q }), el('div', { className: 'answer' }, ...renderMarkdown(now.text),
       now.error ? el('span', { className: 'bad', textContent: failText(now.error) }) : !now.text && el('span', { className: 'meta' }, spinner(), !r.nbReady && t('digest.opening')))] : []),
     el('div', { className: 'suggest' }, ...r.digest.questions.filter((q) => !asked.has(q)).map((q) => el('button', { type: 'button', textContent: q, onclick: () => ask(q) }))),
@@ -540,13 +556,14 @@ optText.value = settings.digest.text;
 optAudio.value = settings.digest.audio ? settings.digest.voice : '';
 optText.addEventListener('change', renderMake);
 optAudio.addEventListener('change', renderMake);
-for (const [id, name, label] of [['settings', 'gear', 'opt.settings'], ['ask-send', 'send', 'digest.send'], ['player-close', 'close', 'digest.close']] as const) {
+for (const [id, name, label] of [['settings', 'gear', 'opt.settings'], ['ask-send', 'send', 'digest.send'], ['ask-tools', 'tune', 'digest.tools'], ['player-close', 'close', 'digest.close']] as const) {
   $(id).append(icon(name));
   $(id).setAttribute('aria-label', t(label));
 }
 $('back10').setAttribute('aria-label', t('digest.back10'));
 $('fwd30').setAttribute('aria-label', t('digest.fwd30'));
 $('seek').setAttribute('aria-label', t('digest.seek'));
+$('web-label').append(icon('globe'), t('digest.web'));
 $('ask-title').textContent = t('digest.askTitle');
 askInput.placeholder = t('digest.askPlaceholder');
 askInput.setAttribute('aria-label', t('digest.askPlaceholder'));

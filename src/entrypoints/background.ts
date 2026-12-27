@@ -181,7 +181,7 @@ async function openDigestPage(): Promise<void> {
 }
 
 /** F-27-AC13: the answer goes out as it grows; it is saved even if the page is closed meanwhile. */
-async function answer(digest: DigestService, port: Browser.runtime.Port, { id, q }: AskRequest): Promise<void> {
+async function answer(digest: DigestService, port: Browser.runtime.Port, { id, q, web }: AskRequest): Promise<void> {
   const send = (m: AskReply) => {
     try {
       port.postMessage(m);
@@ -189,7 +189,7 @@ async function answer(digest: DigestService, port: Browser.runtime.Port, { id, q
       // the page is gone
     }
   };
-  await digest.ask(id, q, (text) => send({ text })).then(
+  await digest.ask(id, q, web, (text) => send({ text })).then(
     () => send({ done: true }),
     (e) => send({ error: e instanceof NotebookError ? e.code : 'transient' }),
   );

@@ -13,6 +13,10 @@ export const quotaReply = (used = 13.77, week = 0.65, audioOk = true) =>
 export const frame = (id: string | null, data: unknown, status?: number) =>
   `)]}'\n\n120\n${JSON.stringify([['wrb.fr', id, data === undefined ? null : JSON.stringify(data), null, null, status === undefined ? null : [status], 'generic']])}\n25\n[["e",4,null,null,120]]\n`;
 
+/** What Notebook adds for its own page when it has searched the web (2026-12-27). */
+export const importCard = (...sources: { id: string; title: string; url: string }[]) =>
+  `<a2ui-json>${JSON.stringify([{ version: 'v0.9', createSurface: { surfaceId: 's' } }, { version: 'v0.9', updateComponents: { components: [{ id: 'root', component: 'SourceImportCard', sources }] } }])}</a2ui-json>`;
+
 export const ANSWER = `✔ The digest covers every point of the talk.
 Trams pay off only on busy routes [1, 2].
 

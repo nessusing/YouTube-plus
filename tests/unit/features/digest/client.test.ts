@@ -80,6 +80,21 @@ describe('NotebookClient', () => {
     expect(await code(new NotebookClient(() => 0).chat(NOTEBOOK, SOURCE, 'q'))).toBe('quota');
   });
 
+  it('F-27-AC20 the Web switch is set on the notebook: 1 on, 2 off', async () => {
+    answer = () => new Response(frame('wT2zQ', []));
+    const c = new NotebookClient(() => 0);
+    const states: unknown[] = [];
+    for (const on of [false, true]) {
+      await c.setWeb(NOTEBOOK, on);
+      const [[[id, params]]] = JSON.parse((calls.at(-1)!.init!.body as URLSearchParams).get('f.req')!);
+      const [[name, ...state]] = JSON.parse(params);
+      expect(id).toBe('wT2zQ');
+      expect(name).toMatch(new RegExp(`^notebooks/${NOTEBOOK}/toolsetPreferences/[0-9a-f-]{36}$`));
+      states.push(state);
+    }
+    expect(states).toEqual([[2, 1], [1, 2]]);
+  });
+
   it('F-27-AC14 a notebook already gone counts as deleted', async () => {
     const c = new NotebookClient(() => 0);
     answer = () => new Response(frame('WWINqb', undefined, 5));

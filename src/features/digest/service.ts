@@ -7,7 +7,7 @@ import type { Logger } from '@/core/log';
 import { keysWithPrefix } from '@/core/storage-usage';
 import type { AudioStore } from './audio-store';
 import type { NotebookClient } from './client';
-import { digestPrompt, firstQuestion, infoFrom, parseDigest, speechLang, stripCitations } from './protocol';
+import { askPrompt, digestPrompt, infoFrom, parseAnswer, parseDigest, speechLang } from './protocol';
 import {
   NotebookError, QUEUE_KEY, REPORT_PREFIX, STATE_KEY, type DigestOptions, type DigestStatus, type FailCode, type FailedMap, type ListRef, type QueueSnapshot,
   type Quota, type Report, type TextMode, type VideoInfo, type Voice,
@@ -41,7 +41,7 @@ interface State {
 }
 
 export interface DigestDeps {
-  client: Pick<NotebookClient, 'tokens' | 'createNotebook' | 'addVideo' | 'sources' | 'makeReport' | 'makeAudio' | 'artifacts' | 'download' | 'removeNotebook' | 'countNotebooks' | 'findNotebook' | 'quota' | 'chat'>;
+  client: Pick<NotebookClient, 'tokens' | 'createNotebook' | 'addVideo' | 'sources' | 'makeReport' | 'makeAudio' | 'artifacts' | 'download' | 'removeNotebook' | 'countNotebooks' | 'findNotebook' | 'quota' | 'chat' | 'setWeb'>;
   audio: AudioStore;
   log: Logger;
   /** Have a YouTube tab take these off the list; false: no tab could. */
@@ -214,7 +214,7 @@ export class DigestService {
         await this.save(this.live(r));
         id = await this.d.client.createNotebook(`${t('digest.tempNotebook')} · ${r.title || r.videoId} · ${r.id}`);
       }
-      Object.assign(r, { notebookId: id, sourceId: undefined, creating: undefined, primed: undefined });
+      Object.assign(r, { notebookId: id, sourceId: undefined, creating: undefined, primed: undefined, web: undefined });
       if (r.stage === 'notebook') r.stage = 'source';
       // Deleted meanwhile: the notebook goes too.
       if (this.reports.get(r.id) !== r) {
@@ -245,7 +245,7 @@ export class DigestService {
       if (this.using.get(r.id) || (r.idleUntil ?? 0) > Date.now()) continue;
       const id = r.notebookId ?? (await this.d.client.findNotebook(r.id).catch(() => undefined));
       if (this.using.get(r.id) || this.reports.get(r.id) !== r) continue;
-      Object.assign(r, { notebookId: undefined, sourceId: undefined, creating: undefined, nbReady: undefined, primed: undefined, idleUntil: undefined });
+      Object.assign(r, { notebookId: undefined, sourceId: undefined, creating: undefined, nbReady: undefined, primed: undefined, web: undefined, idleUntil: undefined });
       if (id) await this.dropNotebook(id);
       await this.save(r);
     }
@@ -409,15 +409,18 @@ export class DigestService {
 
   // ---------- follow-ups (F-27-AC13) ----------
 
-  async ask(id: string, q: string, onText: (soFar: string) => void): Promise<void> {
+  async ask(id: string, q: string, web: boolean, onText: (soFar: string) => void): Promise<void> {
     await this.load();
     const r = this.reports.get(id);
     if (!r?.digest) throw new NotebookError('gone', 'no such report');
     await this.hold(async () => {
       try {
-        const answer = await this.withNotebook(r, () =>
-          this.d.client.chat(r.notebookId!, r.sourceId!, r.primed ? q : firstQuestion(q, r.digest!, r.chat), (x) => onText(stripCitations(x))));
-        this.live(r).chat.push({ q, a: stripCitations(answer) });
+        const answer = await this.withNotebook(r, async () => {
+          await this.setWeb(r, web);
+          const prompt = askPrompt(q, web, r.primed ? undefined : { digest: r.digest!, turns: r.chat });
+          return this.d.client.chat(r.notebookId!, r.sourceId!, prompt, (x) => onText(parseAnswer(x).a));
+        });
+        this.live(r).chat.push({ q, ...parseAnswer(answer) });
         r.primed = true;
       } finally {
         r.idleUntil = Date.now() + IDLE_MS;
@@ -425,6 +428,18 @@ export class DigestService {
         setTimeout(() => void this.resume().catch((e) => this.d.log.error('closing the notebook failed', e)), IDLE_MS + 100);
       }
     });
+  }
+
+  /** F-27-AC20. On is Notebook's own default, so a question can go on without it; off must hold. */
+  private async setWeb(r: Report, on: boolean): Promise<void> {
+    if (r.web === on) return;
+    try {
+      await this.d.client.setWeb(r.notebookId!, on);
+      r.web = on;
+    } catch (e) {
+      this.d.log.warn(`switching web search ${on ? 'on' : 'off'} failed (${codeOf(e)}): ${text(e)}`);
+      if (!on) throw e;
+    }
   }
 
   async setUnread(id: string, unread: boolean): Promise<void> {

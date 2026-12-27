@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { DigestService, type DigestDeps } from '@/features/digest/service';
 import { NotebookError, QUEUE_KEY, REPORT_PREFIX, STATE_KEY, type DigestOptions, type FailCode, type QueueSnapshot, type Quota, type Report } from '@/features/digest/types';
-import { ANSWER } from './helpers';
+import { ANSWER, importCard } from './helpers';
 
 const log = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 const LIST = { identity: 'me', listId: 'PL1' };
@@ -31,6 +31,7 @@ function notebook() {
     countNotebooks: vi.fn(async () => 5),
     findNotebook: vi.fn(async (): Promise<string | undefined> => undefined),
     quota: vi.fn(async (): Promise<Quota | undefined> => plenty),
+    setWeb: vi.fn(async (_id: string, _on: boolean) => {}),
     chat: vi.fn(async (_nb: string, _s: string, _q: string, onText?: (t: string) => void) => {
       onText?.('✔');
       return ANSWER;
@@ -299,7 +300,7 @@ describe('living with a report', () => {
       return 'On quiet routes [2].';
     });
     const seen: string[] = [];
-    await svc.ask(id, 'When is a bus better?', (x) => seen.push(x));
+    await svc.ask(id, 'When is a bus better?', false, (x) => seen.push(x));
     const [nb, src, asked] = client.chat.mock.calls.at(-1)!;
     expect([nb, src]).toEqual(['nb2', 'src-nb2']);
     expect(asked).toContain('A tram carries more people per driver');
@@ -308,7 +309,7 @@ describe('living with a report', () => {
     expect((await reports())[0]!.chat).toEqual([{ q: 'When is a bus better?', a: 'On quiet routes.' }]);
 
     await svc.resume();
-    await svc.ask(id, 'And at night?', () => {});
+    await svc.ask(id, 'And at night?', false, () => {});
     expect(client.chat.mock.calls.at(-1)!.slice(0, 3)).toEqual(['nb2', 'src-nb2', 'And at night?']);
     expect(client.createNotebook).toHaveBeenCalledTimes(2);
 
@@ -317,14 +318,36 @@ describe('living with a report', () => {
     await svc.resume();
     vi.mocked(Date.now).mockRestore();
     expect(client.removeNotebook).toHaveBeenCalledWith('nb2');
-    await svc.ask(id, 'Why?', () => {});
+    await svc.ask(id, 'Why?', false, () => {});
     expect(client.chat.mock.calls.at(-1)![2]).toContain('Q: And at night?');
+  });
+
+  it('F-27-AC20 the switch is set before the question, once per notebook and change; sources are kept', async () => {
+    const { svc, client, id } = await one();
+    client.chat.mockImplementation(async () => `Since 1881.${importCard({ id: 's', title: 'Tram', url: 'https://example.org/tram' })}`);
+    await svc.ask(id, 'Since when?', true, () => {});
+    await svc.ask(id, 'Sure?', true, () => {});
+    expect(client.setWeb.mock.calls).toEqual([['nb2', true]]);
+    expect(client.setWeb.mock.invocationCallOrder[0]!).toBeLessThan(client.chat.mock.invocationCallOrder.at(-2)!);
+    expect((await reports())[0]!.chat[0]).toEqual({ q: 'Since when?', a: 'Since 1881.', sources: [{ title: 'Tram', url: 'https://example.org/tram' }] });
+    await svc.ask(id, 'Offline?', false, () => {});
+    expect(client.setWeb.mock.calls.at(-1)).toEqual(['nb2', false]);
+    expect(client.chat.mock.calls.at(-1)![2]).toBe('Offline?');
+  });
+
+  it('F-27-AC20 the switch cannot be set: on, the question goes out all the same; off, it does not', async () => {
+    const { svc, client, id } = await one();
+    client.setWeb.mockRejectedValue(fail('protocol'));
+    await svc.ask(id, 'x', true, () => {});
+    const asked = client.chat.mock.calls.length;
+    await expect(svc.ask(id, 'y', false, () => {})).rejects.toMatchObject({ code: 'protocol' });
+    expect(client.chat).toHaveBeenCalledTimes(asked);
   });
 
   it('F-27-AC18 a question that fails leaves no notebook behind either', async () => {
     const { svc, client, id } = await one();
     client.chat.mockRejectedValue(fail('quota'));
-    await expect(svc.ask(id, 'x', () => {})).rejects.toMatchObject({ code: 'quota' });
+    await expect(svc.ask(id, 'x', false, () => {})).rejects.toMatchObject({ code: 'quota' });
     const now = Date.now();
     vi.spyOn(Date, 'now').mockReturnValue(now + 4 * 60_000);
     await svc.resume();

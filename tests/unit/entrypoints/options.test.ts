@@ -65,11 +65,42 @@ describe('settings page', () => {
     expect((await getSettings()).features).toMatchObject({ danmaku: true, queue: true });
   });
 
+  it('F-01-AC13 a feature that is off has a grey tab that does not open; on again, it opens', async () => {
+    const tabOf = (key: MsgKey) => byText(document, '[role=tab]', t(key));
+    const open = () => $('[role=tab][aria-selected=true]').textContent;
+    const grey = () => [...document.querySelectorAll('[role=tab][aria-disabled=true]')].map((b) => b.textContent);
+    expect(grey()).toEqual([t('feature.home')]); // danmaku was turned on above
+    await change(feature('queue'), false);
+    expect(grey()).toEqual([t('feature.queue'), t('feature.home')]);
+    tabOf('feature.queue').click();
+    expect(open()).toBe(t('opt.tab.general'));
+    await change(feature('queue'), true);
+    tabOf('feature.queue').click();
+    expect(open()).toBe(t('feature.queue'));
+    // Turned off elsewhere while it is open: grey, but nothing jumps.
+    const s = await getSettings();
+    s.features.queue = false;
+    await saveSettings(s);
+    await tick();
+    expect(grey()).toContain(t('feature.queue'));
+    expect(open()).toBe(t('feature.queue'));
+    tab('opt.tab.general');
+    await change(feature('queue'), true);
+  });
+
+  it('F-01-AC13 the master switch off: every feature tab is grey, the others are not', async () => {
+    const master = byText(document, 'label', t('opt.enabledLabel')).querySelector('input')!;
+    await change(master, false);
+    expect([...document.querySelectorAll('[role=tab]:not([aria-disabled=true])')].map((b) => b.textContent))
+      .toEqual([t('opt.tab.general'), t('opt.tab.notify'), t('opt.tab.storage'), t('opt.tab.diag')]);
+    await change(master, true);
+  });
+
   it('F-03-AC14 with TL;DR off, its tab still says whether Gemini is connected, and Check works', async () => {
-    await change(feature('tldr'), false);
-    expect(banner()).toEqual(['YouTube', 'Notebook']);
-    tldr = { ...tldr, gemini: 'ok' };
     tab('feature.tldr');
+    await change(feature('tldr'), false);
+    tldr = { ...tldr, gemini: 'ok' };
+    byText(panel(1), 'button', 'Check').click();
     await tick();
     expect(banner()).toEqual(['YouTube', 'Gemini', 'Notebook']);
     const panelText = () => panel(1).textContent!;

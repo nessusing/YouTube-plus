@@ -139,7 +139,8 @@ function selectTab(id: TabId) {
 for (const tab of tabs) {
   const b = el('button', { type: 'button', textContent: tab.label });
   b.setAttribute('role', 'tab');
-  b.addEventListener('click', () => selectTab(tab.id));
+  b.addEventListener('click', () => { if (!isOff(tab.id)) selectTab(tab.id); });
+  tooltip(b, () => (isOff(tab.id) ? t('opt.tabOff') : ''));
   buttons.set(tab.id, b);
   nav.append(b);
   const s = el('section');
@@ -153,7 +154,7 @@ const isTab = (x: string | null): x is TabId => !!x && sections.has(x as TabId);
 
 let settings: Settings = await getSettings();
 // Others write settings too (the player's danmaku button): save on top of theirs, not over them.
-onSettingsChanged((s) => { settings = s; });
+onSettingsChanged((s) => { settings = s; syncTabs(); });
 /** Called right after a change made on this page, before it is saved. */
 const onChange: (() => void)[] = [];
 const update = async (mut: (s: Settings) => void) => {
@@ -161,6 +162,17 @@ const update = async (mut: (s: Settings) => void) => {
   for (const f of onChange) f();
   await saveSettings(settings);
 };
+
+/** The tab of a feature that does not run (F-01-AC13). */
+function isOff(id: TabId): boolean {
+  const f = FEATURES.find((x) => x === id);
+  return !!f && !featureOn(settings, f);
+}
+function syncTabs() {
+  for (const [id, b] of buttons) b.setAttribute('aria-disabled', String(isOff(id)));
+}
+onChange.push(syncTabs);
+syncTabs();
 
 // ---------- general ----------
 
@@ -1315,13 +1327,13 @@ browser.storage.onChanged.addListener((changes, area) => {
 
 // ---------- start ----------
 
-// #install (first run), #log=<feature>, or #<tab>; otherwise always General (F-01-AC3).
+// #install (first run), #log=<feature>, or #<tab> if it opens; otherwise always General (F-01-AC3, F-01-AC13).
 const hash = location.hash.slice(1);
 const logFilter = new URLSearchParams(hash).get('log');
 if (logFilter) featureSel.value = logFilter;
 let initial: TabId = 'general';
 if (hash === 'install' || logFilter) initial = 'diag';
-else if (isTab(hash)) initial = hash;
+else if (isTab(hash) && !isOff(hash)) initial = hash;
 selectTab(initial);
 await loadLog();
 await renderStorage();

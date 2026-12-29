@@ -67,6 +67,8 @@ test('F-01-AC2 the toolbar icon follows only the master switch; clicking it open
 test('F-04-AC2 the settings page has no language option', async () => {
   await fresh([], async (ctx) => {
     const page = await options(ctx);
+    // Features off at first have a tab that does not open (F-01-AC13): on, all do.
+    for (const sw of await page.locator('section:not([hidden]) input[data-feature]').all()) await sw.check({ force: true });
     const tabs = page.getByRole('tab');
     for (let i = 0; i < (await tabs.count()); i++) {
       await tabs.nth(i).click();

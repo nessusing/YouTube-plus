@@ -89,13 +89,16 @@ test.describe('F-26 compact home page', () => {
     const opts = await ctx.newPage();
     try {
       await opts.goto(`chrome-extension://${extId}/options.html`);
+      const inGeneral = opts.locator('section:visible input[data-feature="home"]');
+      await expect(inGeneral).not.toBeChecked();
+      await inGeneral.check({ force: true });
       await opts.getByRole('tab', { name: 'Home' }).click();
       const sw = opts.locator('section:visible').getByRole('switch', { name: /^Compact layout/ });
-      await expect(sw).not.toBeChecked();
-      await sw.check({ force: true });
-      await expect.poll(async () => ((await storageGet(ctx, 'sync', 'settings')) as Stored).features?.home).toBe(true);
+      await expect(sw).toBeChecked();
+      await sw.uncheck({ force: true });
+      await expect.poll(async () => ((await storageGet(ctx, 'sync', 'settings')) as Stored).features?.home).toBe(false);
       await opts.getByRole('tab', { name: 'General' }).click();
-      await expect(opts.locator('section:visible input[data-feature="home"]')).toBeChecked();
+      await expect(inGeneral).not.toBeChecked();
     } finally {
       await opts.close();
     }

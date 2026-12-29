@@ -103,6 +103,8 @@ nav button {
   white-space: nowrap;
 }
 nav button:hover { background: var(--hover); }
+nav button[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+nav button[aria-disabled="true"][aria-selected="false"]:hover { background: none; }
 nav button[aria-selected="true"] { background: var(--selected); font-weight: 500; }
 nav button:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
 
@@ -387,7 +389,7 @@ select {
     padding: 0 16px 8px;
   }
   nav h1 { display: none; }
-  nav button { height: 32px; padding: 0 12px; border-radius: 8px; background: var(--hover); }
+  nav button, nav button[aria-disabled="true"][aria-selected="false"]:hover { height: 32px; padding: 0 12px; border-radius: 8px; background: var(--hover); }
   nav button[aria-selected="true"] { background: var(--fg); color: var(--bg); }
   main { padding: 16px 16px 64px; }
   .dm-stats { top: 100px; }

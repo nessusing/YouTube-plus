@@ -20,6 +20,9 @@ let profile: string;
 test.beforeAll(async () => {
   profile = mkdtempSync(join(tmpdir(), 'ytpp-layout-'));
   ctx = await chromium.launchPersistentContext(profile, { headless: true, channel: 'chromium', args: LAUNCH_ARGS, viewport: null });
+  // Every tab opens (F-01-AC13).
+  await serviceWorker(ctx);
+  await storageSet(ctx, 'sync', { settings: { features: { danmaku: true, home: true } } });
 });
 test.afterAll(async () => {
   await ctx?.close();
@@ -136,6 +139,32 @@ async function openOptions(): Promise<Page> {
   await expect(page.locator('nav button').first()).toBeVisible();
   return page;
 }
+
+test('F-01-AC13 a feature that is off: its tab is grey, says why and does not open, by link either', async () => {
+  const before = await storageGet(ctx, 'sync', 'settings') as { features?: Record<string, boolean> };
+  await storageSet(ctx, 'sync', { settings: { ...before, lang: 'en', features: { ...before.features, queue: false } } });
+  const page = await openOptions();
+  try {
+    const queue = page.getByRole('tab', { name: 'Queue' });
+    const general = page.getByRole('tab', { name: 'General' });
+    await expect(queue).toHaveCSS('opacity', '0.4');
+    await queue.click({ force: true });
+    await expect(general).toHaveAttribute('aria-selected', 'true');
+    await page.mouse.move(600, 500);
+    await queue.hover({ force: true });
+    await expect.poll(() => pageTip(page)).toContain('turn it on in General');
+    await page.goto(`${page.url().split('#')[0]}#queue`);
+    await page.reload();
+    await expect(general).toHaveAttribute('aria-selected', 'true');
+    await page.locator('input[data-feature="queue"]').first().check({ force: true });
+    await queue.click();
+    await expect(queue).toHaveAttribute('aria-selected', 'true');
+    await expect(queue).toHaveCSS('opacity', '1');
+  } finally {
+    await page.close();
+    await storageSet(ctx, 'sync', { settings: before });
+  }
+});
 
 test('F-01-AC7 the settings page draws its text with YouTube\'s Roboto (needs Google Fonts)', async () => {
   const page = await openOptions();

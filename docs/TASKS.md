@@ -31,7 +31,7 @@
 - F-05 bug：迷你播放器面板偶尔缺刚加的视频（原 P11 / F12）｜原因：只在一次完整 L4 里出现过，单独连跑 6 次都正常｜恢复条件：经常出现。材料见 research/2026-11-22-队列依赖YouTube内部结构.md
 
 ## ✅ 完成
-- 2026-12-28 F-01 设置页侧栏里没开的功能变灰、点不进去（D-075，新 F-01-AC13）[S]　base: 028ddcd：测试：`options.test.ts` 2 条（L2），`settings-layout.spec.ts` 1 条（L4）；`npm test` 1004 条、typecheck、lint、设置页相关的 L4 共 23 条通过（AI 跑过）。未手测，未 code review
+- 2026-12-28 F-01 设置页侧栏里没开的功能变灰、点不进去（D-075，新 F-01-AC13）[S]　base: 028ddcd：测试：`options.test.ts` 2 条（L2），`settings-layout.spec.ts` 1 条（L4）；`npm test` 1004 条、typecheck、lint、设置页相关的 L4 共 23 条通过（AI 跑过）。用户手测通过（2026-12-28），未 code review
 - 2026-12-28 F-05 bug：列表设成「新视频加到顶部」或排了序时，新加的视频排到正在播的上面（D-074，F-05-AC6）[M]　base: 1a626be：加入后移到最后，移好了再更新面板。测试：`controller.takeover.test.ts` 6 条、`core.test.ts` 2 条、`innertube.test.ts` 1 条（L1/L2），`queue-panel.spec.ts` 新加 2 条（L4）；`npm test` 1002 条、typecheck、lint、`queue-panel.spec.ts` 9 条通过（AI 跑过）。用户没有手测（他的「队列」功能是关着的），未 code review
 - 2026-12-27 F-27 bug：提交过的生成遇到断网、限流、登录失效、下载中断就作废，重试会重复生成；答复丢失或后台停掉会重复提交、可能留下没人删的 notebook（新 AC21，D-073）[M]　base: bfed1c5：临时故障时留着 notebook 等，由闹钟接着做；提交前记下，结果不明先找成品。另修：两份音频都不够额度时会互相一直等。测试：`service.test.ts` 15 条、`client.test.ts` 1 条、`reports.test.ts` 1 条（L1/L2，服务的 14 条 AC21 用例修之前都失败过）；`npm test` 993 条、typecheck、lint、`digest.spec.ts` 5 过 1 跳过（AI 跑过）；真实报告断网 75 秒、关浏览器重开各验证一次。音频的等待和下载只有 L2，没在真实环境验证。未 code review，未手测
 - 2026-12-27 F-27 追问直接上网搜（新 AC20），输入框始终在底部（AC11）（D-072）[M]　base: ceaf5ae：输入框移到正文栏这一层（原来的 sticky 只在「追问」区块里生效）；Web 开关每个 notebook 单独设；网页链接里带括号的也能点。`npm test`、typecheck、lint、`digest.spec.ts` 6 条（含真实提问）通过（AI 跑过）。第一次跑时「从列表移除」两处超时（加入菜单那条重试后通过，真实报告那条重试时出现），改提示词后重跑没再出现，原因没查。用户手测通过（2026-12-27），未 code review

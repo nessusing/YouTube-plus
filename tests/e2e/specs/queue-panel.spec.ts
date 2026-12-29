@@ -3,7 +3,7 @@
 import { expect, test } from '../support/fixtures';
 import { VIDEOS } from '../support/env';
 import { addFromMenu, homeItems, miniInfo, miniRows, NATIVE_QUEUE_ITEM, OUR_ITEM, pickItem, related, startNativeQueue, toMini, toWatch } from '../support/ui';
-import { lastToast, panelData, panelRequests, panelRowsShown, playButton, player, waitForVideo } from '../support/yt';
+import { api, lastToast, panelData, panelRequests, panelRowsShown, playButton, player, waitForVideo } from '../support/yt';
 
 test('F-05-AC5 native mode: Add to queue in the miniplayer gives the native queue under it', async ({ page, open, setProfile }) => {
   await setProfile({ mode: 'native', removeWatched: true });
@@ -70,6 +70,31 @@ test('F-05-AC6 playlist mode, another list playing: Add leaves its panel alone',
   expect(await panelData(page)).toEqual({ playlistId: other, videoIds: [VIDEOS.a, VIDEOS.c] });
   expect((await player(page)).playlistId).toBe(other);
 });
+
+for (const [name, on, off] of [
+  ['set to add on top', { action: 'ACTION_SET_ADD_TO_TOP', addToTop: true }, { action: 'ACTION_SET_ADD_TO_TOP', addToTop: false }],
+  ['sorted newest first', { action: 'ACTION_SET_PLAYLIST_VIDEO_ORDER', playlistVideoOrder: 1 }, { action: 'ACTION_SET_PLAYLIST_VIDEO_ORDER', playlistVideoOrder: 0 }],
+] as const) {
+  test(`F-05-AC6 only the video playing in a list ${name}: Add puts the new one after it`, async ({ page, open, lists, setProfile }) => {
+    const id = await lists.create([VIDEOS.a], 'add-last');
+    // The list goes back to the pool: its settings too.
+    const set = async (action: object) => expect((await api(page, 'browse/edit_playlist', { playlistId: id, actions: [action] })).ok).toBe(true);
+    await setProfile({ mode: 'playlist', listId: id, listName: 'x', removeWatched: true });
+    await open(`/watch?v=${VIDEOS.a}&list=${id}`);
+    await waitForVideo(page, VIDEOS.a);
+    try {
+      await set(on);
+      await page.waitForTimeout(3000); // reads lag behind
+      const { videoId } = await addFromMenu(page, await pickItem(related(page), [VIDEOS.a]));
+      await expect.poll(() => lists.videos(id)).toEqual([VIDEOS.a, videoId]);
+      await expect.poll(() => panelRowsShown(page, 'watch')).toEqual([VIDEOS.a, videoId]);
+      await page.waitForTimeout(3000);
+      expect(await panelRowsShown(page, 'watch')).toEqual([VIDEOS.a, videoId]);
+    } finally {
+      await set(off);
+    }
+  });
+}
 
 test('F-05-AC6 the attached list survives watch → miniplayer → watch', async ({ page, open, lists, setProfile }) => {
   const id = await lists.create([VIDEOS.b, VIDEOS.c], 'roundtrip');

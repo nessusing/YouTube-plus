@@ -6,6 +6,8 @@
 //     `removalLagMs` (reads lag behind removals);
 //   - removing an entry that is already gone fails with 400;
 //   - DEDUPE_OPTION_SKIP is ignored: adding a video twice gives two entries;
+//   - a list set to add on top puts new videos first, whatever is asked, but
+//     moving them afterwards works (measured 2026-12-28, D-074);
 //   - the list can be deleted elsewhere; edits elsewhere send no event;
 //   - a new list reads as missing for `newListLagMs` (measured 2026-11-21:
 //     1–2 s, findings F16).
@@ -18,7 +20,7 @@ import type { Identity } from '@/features/queue/profiles';
 import type { Playing, PlaylistData, PlaylistRef, Rpc, SyncResult } from '@/features/queue/rpc';
 
 interface Entry { videoId: string; setVideoId: string; removedAt?: number; /** watched, 0-100 (the resume overlay) */ percent?: number }
-interface List { id: string; title: string; editable: boolean; entries: Entry[]; /** reads see it from this time on */ from?: number }
+interface List { id: string; title: string; editable: boolean; entries: Entry[]; newOnTop?: boolean; /** reads see it from this time on */ from?: number }
 
 export interface Player {
   videoId?: string;
@@ -232,7 +234,7 @@ export class FakeYouTube {
     readPlaylist: async (id: string): Promise<PlaylistData> => {
       const l = this.lists.get(id);
       if (!l || !this.seen(l)) return { exists: false, editable: false, title: '', items: [] };
-      return { exists: true, editable: l.editable, title: l.title, items: this.visible(id) };
+      return { exists: true, editable: l.editable, title: l.title, items: this.visible(id), ...(l.newOnTop ? { newOnTop: true } : {}) };
     },
     editPlaylist: async (id: string, actions: ListAction[]) => {
       if (this.editStatus) {
@@ -243,7 +245,7 @@ export class FakeYouTube {
       const r = this.apply(id, actions);
       const edit = parseEdit({ playlistId: id, actions });
       if (r.ok && edit) later(() => this.onEdited?.(edit));
-      return { ...r, added: [] };
+      return r;
     },
     identity: async () => ({ ...this.me }),
     setTakeover: async (s: TakeoverState) => {
@@ -333,19 +335,22 @@ export class FakeYouTube {
       .map(({ videoId, setVideoId, percent }) => (percent === undefined ? { videoId, setVideoId } : { videoId, setVideoId, percent }));
   }
 
-  private apply(id: string, actions: ListAction[]): { ok: boolean; status: number; error?: string } {
+  private apply(id: string, actions: ListAction[]): { ok: boolean; status: number; error?: string; added: string[] } {
     const l = this.lists.get(id);
-    if (!l) return { ok: false, status: 404, error: 'not found' };
+    if (!l) return { ok: false, status: 404, error: 'not found', added: [] };
     const live = () => l.entries.filter((e) => e.removedAt === undefined);
     // All or nothing, like the server: check first.
     for (const a of actions) {
       if (a.action === 'ACTION_REMOVE_VIDEO' && !live().some((e) => e.setVideoId === a.setVideoId)) {
-        return { ok: false, status: 400, error: 'precondition failed' };
+        return { ok: false, status: 400, error: 'precondition failed', added: [] };
       }
     }
+    const added: string[] = [];
     for (const a of actions) {
       if (a.action === 'ACTION_ADD_VIDEO') {
-        l.entries.push({ videoId: a.addedVideoId, setVideoId: this.newSet() });
+        const setVideoId = this.newSet();
+        l.entries.splice(l.newOnTop ? added.length : l.entries.length, 0, { videoId: a.addedVideoId, setVideoId });
+        added.push(setVideoId);
       } else if (a.action === 'ACTION_REMOVE_VIDEO') {
         const e = live().find((x) => x.setVideoId === a.setVideoId)!;
         e.removedAt = Date.now();
@@ -356,6 +361,6 @@ export class FakeYouTube {
         l.entries.splice(at, 0, moved!);
       }
     }
-    return { ok: true, status: 200 };
+    return { ok: true, status: 200, added };
   }
 }

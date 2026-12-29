@@ -129,6 +129,14 @@ export async function createPrivatePlaylist(title: string): Promise<string> {
   return j.playlistId;
 }
 
+/** The list's settings (D-074): "Add new videos to top of playlist" is on, or it is sorted (0 is Manual). */
+function newOnTop(page: unknown): boolean {
+  const toggles = walk(page, 'toggleFormFieldRenderer') as { toggled?: unknown }[];
+  const sorts = (walk(page, 'sortFilterSubMenuRenderer') as { subMenuItems?: { selected?: unknown }[] }[]).flatMap((m) => m.subMenuItems ?? []);
+  return toggles.some((x) => x.toggled === true && walk(x, 'addToTop').length > 0)
+    || sorts.some((x) => x.selected === true && walk(x, 'playlistVideoOrder').some((o) => o !== 0));
+}
+
 /** Read a whole playlist, following continuations (~100 per page). */
 export async function readPlaylist(id: string): Promise<PlaylistData> {
   const first = await call('browse', { browseId: `VL${id}` });
@@ -146,7 +154,7 @@ export async function readPlaylist(id: string): Promise<PlaylistData> {
     items.push(...more.items);
     token = more.token;
   }
-  return { exists: true, editable: editableFlag === true, title: title ?? '', items };
+  return { exists: true, editable: editableFlag === true, title: title ?? '', items, ...(newOnTop(first) ? { newOnTop: true } : {}) };
 }
 
 export interface EditResult { ok: boolean; status: number; error?: string; added: string[] }

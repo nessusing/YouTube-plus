@@ -67,6 +67,19 @@ describe('queue innertube requests', () => {
     expect(await readPlaylist('empty')).toEqual({ exists: true, editable: false, title: 'Q', items: [] });
   });
 
+  it('F-05-AC6 tells a list that does not put new videos last: added on top, or sorted', async () => {
+    const page = (toggled: boolean, order: number) => ({
+      metadata: { playlistMetadataRenderer: { title: 'Q' } },
+      form: { toggleFormFieldRenderer: { toggled, toggleOnAction: { playlistEditEndpoint: { actions: [{ action: 'ACTION_SET_ADD_TO_TOP', addToTop: true }] } } } },
+      other: { toggleFormFieldRenderer: { toggled: true } },
+      sort: { sortFilterSubMenuRenderer: { subMenuItems: [0, 1].map((n) => ({ selected: n === order, serviceEndpoint: { playlistEditEndpoint: { actions: [{ playlistVideoOrder: n }] } } })) } },
+    });
+    for (const [toggled, order, want] of [[false, 0, undefined], [true, 0, true], [false, 1, true]] as const) {
+      fetchMock.mockResolvedValueOnce(json(page(toggled, order)));
+      expect((await readPlaylist('PL')).newOnTop).toBe(want);
+    }
+  });
+
   it('F-05-AC1 identity differs per account and channel, and is absent when signed out', async () => {
     cfg.USER_ACCOUNT_NAME = 'N';
     const a = await identity();

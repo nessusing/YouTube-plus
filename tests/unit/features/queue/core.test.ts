@@ -421,3 +421,19 @@ describe('loop (F-10)', () => {
     expect(at({ currentTime: 50, toPlaylistId: 'PLq' })).toBe(false);
   });
 });
+
+describe('entries moved (F-05-AC13)', () => {
+  const items = (...s: string[]) => s.map((x) => ({ videoId: x, setVideoId: `S${x}` }));
+  const move = (id: string, after: string) => parseEdit({ playlistId: 'PL', actions: [{ action: 'ACTION_MOVE_VIDEO_AFTER', setVideoId: id, movedSetVideoIdPredecessor: after }] });
+
+  it('F-05-AC13 a read still showing the old order does not count as caught up', () => {
+    const e = mergeExpect({ has: ['x'] }, move('Sx', 'Sa'));
+    expect(meetsExpect(items('x', 'a'), e)).toBe(false);
+    expect(meetsExpect(items('a', 'x'), e)).toBe(true);
+    expect(meetsExpect(items('x'), e)).toBe(true); // the other one was removed since
+  });
+
+  it('F-05-AC13 moved twice: the last place counts', () => {
+    expect(mergeExpect(move('Sx', 'Sa'), move('Sx', 'Sb')).moved).toEqual([{ id: 'Sx', after: 'Sb' }]);
+  });
+});

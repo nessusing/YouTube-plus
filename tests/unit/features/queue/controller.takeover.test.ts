@@ -217,6 +217,63 @@ describe('Add (F-05-AC6)', () => {
     expect(h.yt.panel?.rows.map((r) => r.videoId)).toEqual(['a', 'b', 'c', 'x']);
   });
 
+  it('F-05-AC6 the list puts new videos on top (its own setting): they still go after the one playing', async () => {
+    const h = await setup({ lists: { PLq: ['a'] }, profile: PLAYLIST, before: (yt) => { yt.lists.get('PLq')!.newOnTop = true; yt.load('a', 'PLq'); } });
+    await h.ctl.onAdd(['x', 'y']);
+    await h.settle();
+    expect(h.yt.truth('PLq')).toEqual(['a', 'x', 'y']);
+    expect(h.yt.panel?.rows.map((r) => r.videoId)).toEqual(['a', 'x', 'y']);
+    expect(h.button.count).toBe(3);
+  });
+
+  for (const playing of ['in the list', 'outside it']) {
+    it(`F-05-AC6 such a list, a slow move, playing ${playing}: the panel waits for the new order`, async () => {
+      const inList = playing === 'in the list';
+      const h = await setup({ lists: { PLq: ['a'] }, profile: PLAYLIST, before: (yt) => { yt.lists.get('PLq')!.newOnTop = true; yt.load(inList ? 'a' : 'z', inList ? 'PLq' : undefined); } });
+      const edit = h.yt.rpc.editPlaylist;
+      h.yt.rpc.editPlaylist = async (id, actions) => {
+        if (actions[0]!.action === 'ACTION_MOVE_VIDEO_AFTER') await new Promise((r) => setTimeout(r, 1000));
+        return edit(id, actions);
+      };
+      const seen: string[] = [];
+      const show = h.yt.showPanel.bind(h.yt);
+      h.yt.showPanel = (p) => { seen.push(p.rows.map((r) => r.videoId).join()); show(p); };
+      const before = h.yt.callsOf('syncList').length;
+      const done = h.ctl.onAdd(['x']);
+      await h.settle();
+      await done;
+      expect(new Set(seen)).toEqual(new Set(['a,x']));
+      const [x, a] = ['x', 'a'].map((v) => h.yt.entries('PLq').find((i) => i.videoId === v)!.setVideoId);
+      for (const [, expected] of h.yt.callsOf('syncList').slice(before)) expect(expected).toMatchObject({ has: ['x'], moved: [{ id: x, after: a }] });
+    });
+  }
+
+  it('F-05-AC6 such a list, reads not showing the last add yet: the next one still goes last', async () => {
+    const h = await setup({ lists: { PLq: ['a'] }, profile: PLAYLIST, before: (yt) => { yt.lists.get('PLq')!.newOnTop = true; } });
+    const stale = await h.yt.rpc.readPlaylist('PLq');
+    await h.ctl.onAdd(['x']);
+    h.yt.rpc.readPlaylist = async () => stale;
+    await h.ctl.onAdd(['y']);
+    expect(h.yt.truth('PLq')).toEqual(['a', 'x', 'y']);
+  });
+
+  it('F-05-AC6 such a list, moving fails: the video is added all the same, only the log says so', async () => {
+    const h = await setup({ lists: { PLq: ['a'] }, profile: PLAYLIST, before: (yt) => { yt.lists.get('PLq')!.newOnTop = true; } });
+    const edit = h.yt.rpc.editPlaylist;
+    h.yt.rpc.editPlaylist = async (id, actions) => (actions[0]!.action === 'ACTION_MOVE_VIDEO_AFTER' ? { ok: false, status: 400, error: 'no', added: [] } : edit(id, actions));
+    await h.ctl.onAdd(['x']);
+    expect(h.yt.truth('PLq')).toEqual(['x', 'a']);
+    expect(h.toasts.at(-1)?.text).toBe(t('queue.added', { name: 'List PLq' }));
+    expect(h.log.lines.some((l) => l.level === 'warn' && l.msg.includes('to the end'))).toBe(true);
+  });
+
+  it('F-05-AC6 an ordinary list: adding sends no move', async () => {
+    const h = await setup({ lists: { PLq: ['a'] }, profile: PLAYLIST });
+    await h.ctl.onAdd(['x']);
+    expect(h.yt.callsOf('editPlaylist')).toHaveLength(1);
+    expect(h.yt.truth('PLq')).toEqual(['a', 'x']);
+  });
+
   it('F-05-AC6 no playlist manager, on the watch page: reloads inside the list and plays the list after this video', async () => {
     const h = await setup({ lists: LISTS, profile: { ...PLAYLIST, removeWatched: false }, before: (yt) => { yt.playlistManager = false; yt.load('v1'); } });
     await h.ctl.onAdd(['x']);

@@ -5,7 +5,11 @@ import type { Expect, ListAction, ListEdit, ListItem, ListSnapshot, ToolOp } fro
 import type { Identity } from './profiles';
 
 export interface PlaylistRef { id: string; title: string; privacy: string }
-export interface PlaylistData { exists: boolean; editable: boolean; title: string; items: ListItem[] }
+export interface PlaylistData {
+  exists: boolean; editable: boolean; title: string; items: ListItem[];
+  /** The list's own settings keep new videos from going last: "add to top", or a sort order (D-074). */
+  newOnTop?: boolean;
+}
 /** panel: done through the playlist manager; navigated: fallback reload into the list; none: left alone. */
 export interface SyncResult { how: 'panel' | 'navigated' | 'none'; videoId?: string }
 export interface Playing { videoId?: string; playlistId?: string; index?: number }

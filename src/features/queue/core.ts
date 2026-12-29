@@ -153,6 +153,11 @@ export function addActions(videoIds: string[]): ListAction[] {
   return videoIds.map((v) => ({ action: 'ACTION_ADD_VIDEO', addedVideoId: v, dedupeOption: 'DEDUPE_OPTION_SKIP' }));
 }
 
+/** Put entries (setVideoIds), in this order, right after entry `last`. */
+export function moveAfter(last: string, setVideoIds: string[]): ListAction[] {
+  return setVideoIds.map((s, i) => ({ action: 'ACTION_MOVE_VIDEO_AFTER', setVideoId: s, movedSetVideoIdPredecessor: i ? setVideoIds[i - 1]! : last }));
+}
+
 // ---- after a video is watched (F-05) ----
 
 /**
@@ -268,6 +273,8 @@ export interface Expect {
   gone?: string[];
   /** videoIds removed by id */
   goneVideos?: string[];
+  /** setVideoIds moved: each after the other */
+  moved?: { id: string; after: string }[];
 }
 
 export interface ListEdit extends Expect {
@@ -282,7 +289,9 @@ export function parseEdit(body: unknown): ListEdit | undefined {
   for (const a of b.actions.map(obj)) {
     if (a?.action === 'ACTION_ADD_VIDEO' && typeof a.addedVideoId === 'string') e.has!.push(a.addedVideoId);
     else if (a?.action === 'ACTION_REMOVE_VIDEO' && typeof a.setVideoId === 'string') e.gone!.push(a.setVideoId);
-    else if (a?.action === 'ACTION_REMOVE_VIDEO_BY_VIDEO_ID' && typeof a.removedVideoId === 'string') e.goneVideos!.push(a.removedVideoId);
+    else if (a?.action === 'ACTION_MOVE_VIDEO_AFTER' && typeof a.setVideoId === 'string' && typeof a.movedSetVideoIdPredecessor === 'string') {
+      (e.moved ??= []).push({ id: a.setVideoId, after: a.movedSetVideoIdPredecessor });
+    } else if (a?.action === 'ACTION_REMOVE_VIDEO_BY_VIDEO_ID' && typeof a.removedVideoId === 'string') e.goneVideos!.push(a.removedVideoId);
   }
   return e;
 }
@@ -293,16 +302,20 @@ export function mergeExpect(a: Expect | undefined, b: Expect | undefined): Expec
   const gone = cat(a?.gone, b?.gone);
   const goneVideos = cat(a?.goneVideos, b?.goneVideos).filter((v) => !(b?.has ?? []).includes(v));
   const has = cat(a?.has, b?.has).filter((v) => !(b?.goneVideos ?? []).includes(v));
-  return { has: [...new Set(has)], gone: [...new Set(gone)], goneVideos: [...new Set(goneVideos)] };
+  // An entry moved again: only its last place counts.
+  const moved = [...(a?.moved ?? []).filter((m) => !b?.moved?.some((n) => n.id === m.id)), ...(b?.moved ?? [])];
+  return { has: [...new Set(has)], gone: [...new Set(gone)], goneVideos: [...new Set(goneVideos)], ...(moved.length ? { moved } : {}) };
 }
 
 export function meetsExpect(items: ListItem[], e: Expect | undefined): boolean {
   if (!e) return true;
   const vids = new Set(items.map((i) => i.videoId));
   const sets = new Set(items.map((i) => i.setVideoId));
+  const at = (s: string) => items.findIndex((i) => i.setVideoId === s);
   return (e.has ?? []).every((v) => vids.has(v))
     && (e.gone ?? []).every((s) => !sets.has(s))
-    && (e.goneVideos ?? []).every((v) => !vids.has(v));
+    && (e.goneVideos ?? []).every((v) => !vids.has(v))
+    && (e.moved ?? []).every((m) => at(m.id) < 0 || at(m.id) > at(m.after));
 }
 
 /**

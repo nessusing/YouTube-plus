@@ -11,8 +11,8 @@ import { firstInTab, type Toggleable } from '@/core/dom';
 import type { Logger } from '@/core/log';
 import type { Dropped, PlayerEvent } from './bridge';
 import {
-  addActions, countWith, decideTakeover, DEFAULT_PROFILE, leftCountsAsWatched, listSignature, meetsExpect, mergeExpect, nextAfter, nextAfterRemoved,
-  notInList, removedPlaying, type Expect, type ListEdit, type ListItem, type ListSnapshot, type QueueMode, type QueueProfile, type Takeover,
+  addActions, countWith, decideTakeover, DEFAULT_PROFILE, leftCountsAsWatched, listSignature, meetsExpect, mergeExpect, moveAfter, nextAfter, nextAfterRemoved,
+  notInList, parseEdit, removedPlaying, type Expect, type ListEdit, type ListItem, type ListSnapshot, type QueueMode, type QueueProfile, type Takeover,
 } from './core';
 import { PROTOCOL_ERROR_KEY } from './keys';
 import type { PlayButton } from './play-button';
@@ -278,13 +278,16 @@ export class QueueController {
     this.showButton();
     const expect = mergeExpect(this.edits?.expect, e);
     if (this.edits) clearTimeout(this.edits.timer);
-    this.edits = {
-      expect,
-      timer: setTimeout(() => {
-        this.edits = undefined;
-        void this.afterEdit(listId, expect);
-      }, EDIT_BATCH_MS),
+    const flush = () => {
+      // Added but not in its place yet: one update, once it is (D-074).
+      if (this.moving) {
+        this.edits = { expect, timer: setTimeout(flush, EDIT_BATCH_MS) };
+        return;
+      }
+      this.edits = undefined;
+      void this.afterEdit(listId, expect);
     };
+    this.edits = { expect, timer: setTimeout(flush, EDIT_BATCH_MS) };
   }
 
   /** Put an edit in the overlay, on top of what reads say, for a while. */
@@ -384,6 +387,35 @@ export class QueueController {
   /** The add running now; the next one waits for it. */
   private adding: Promise<void> = Promise.resolve();
 
+  /** An add is being moved to the end (D-074). */
+  private moving = false;
+  /** The entry moved to the end last, for reads that do not show it yet. */
+  private tail: { listId: string; setVideoId: string; at: number } | undefined;
+
+  /**
+   * The list's own settings put new videos elsewhere than last, and the server
+   * ignores a position given with the add: move them there, after what is
+   * playing (F-05-AC6, D-074). They are in the list either way.
+   */
+  private async moveToEnd(listId: string, items: ListItem[], added: string[]): Promise<Expect['moved']> {
+    if (!added.length) return undefined;
+    const t = this.tail;
+    const unseen = t?.listId === listId && Date.now() - t.at < OVERLAY_MS
+      && !items.some((i) => i.setVideoId === t.setVideoId) && !this.activeOverlay()?.gone?.includes(t.setVideoId);
+    const last = unseen ? t.setVideoId : items.at(-1)?.setVideoId;
+    const actions = last ? moveAfter(last, added) : [];
+    if (actions.length) {
+      this.moving = true;
+      const r = await this.rpc.editPlaylist(listId, actions).catch((e) => ({ ok: false, status: 0, error: String(e) })).finally(() => (this.moving = false));
+      if (!r.ok) {
+        this.log.warn(`moving ${added.length} added to the end of ${listId} failed: ${r.error ?? r.status}`);
+        return undefined;
+      }
+    }
+    this.tail = { listId, setVideoId: added.at(-1)!, at: Date.now() };
+    return parseEdit({ playlistId: listId, actions })?.moved;
+  }
+
   /** One at a time: each add reads the list to skip what is already there. */
   onAdd(videoIds: string[]): Promise<void> {
     const run = () => this.addNow(videoIds);
@@ -427,9 +459,10 @@ export class QueueController {
         return;
       }
       this.log.info(`added ${fresh.join(',')} to ${listId}`);
+      const moved = data.newOnTop ? await this.moveToEnd(listId, data.items, r.added) : undefined;
       notify(t('queue.added', { name }), { action: view });
       // The count and a panel already showing the list follow from the edit event.
-      await this.attachIfIdle(listId, { has: fresh });
+      await this.attachIfIdle(listId, { has: fresh, ...(moved ? { moved } : {}) });
     } catch (e) {
       this.log.error('add failed', e);
       notify(t('queue.addFailed'), { error: true });
